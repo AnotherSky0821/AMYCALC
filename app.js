@@ -58,16 +58,18 @@ function formatDiff(value){
 function parseTimeToMinutes(text){
     text = text.trim().replace(":","");
 
-    if(text.length === 3){
+    if(text.length === 5){
         text = "0" + text;
     }
 
-    if(text.length !== 4){
-        throw new Error("時刻は3桁または4桁で入力してください");
+    if(text.length !== 6){
+        throw new Error("時刻は5桁または6桁で入力してください");
     }
 
     const hh = parseInt(text.substring(0,2));
     const mm = parseInt(text.substring(2,4));
+    const ss = parseInt(text.substring(4,6));
+
 
     if(hh < 0 || hh > 23){
         throw new Error("時が不正です");
@@ -77,24 +79,28 @@ function parseTimeToMinutes(text){
         throw new Error("分が不正です");
     }
 
+    if(ss < 0 || ss > 59){
+        throw new Error("秒が不正です");
+    }
     return hh * 60 + mm;
 }
 
 function normalizeTime(text){
     text = text.trim().replace(":","");
 
-    if(text.length === 3){
+    if(text.length === 5){
         text = "0" + text;
     }
 
-    if(text.length !== 4){
+    if(text.length !== 6){
         return text;
     }
 
     const hh = parseInt(text.substring(0,2));
     const mm = parseInt(text.substring(2,4));
+    const ss = parseInt(text.substring(4,6));
 
-    if(isNaN(hh) || isNaN(mm)){
+    if(isNaN(hh) || isNaN(mm) || isNaN(ss)){
         return text;
     }
 
@@ -106,8 +112,13 @@ function normalizeTime(text){
         return text;
     }
 
+    if(ss < 0 || ss > 59){
+        return text;
+    }
+
     return hh.toString().padStart(2,"0")
-        + ":" + mm.toString().padStart(2,"0");
+        + ":" + mm.toString().padStart(2,"0")
+        + ":" + ss.toString().padStart(2,"0");
 }
 
 function minutesToHms(totalMinutes){
@@ -166,7 +177,7 @@ function createRow(table){
     const doseInput = document.createElement("input");
 
     timeInput.type = "text";
-    timeInput.placeholder = "HHMM";
+    timeInput.placeholder = "HHMMSS";
 
     doseInput.type = "number";
     doseInput.step = "0.1";
