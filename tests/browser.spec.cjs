@@ -81,3 +81,17 @@ test('invalid saved structure is rejected with persistent warning',async({page})
  await page.locator('#target').fill('100');
  await expect(page.locator('#storage-warning')).toBeEmpty();
 });
+
+test('changing inherited measurement date requires confirmation',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#measurement-date').fill('2026-11-28');
+ await page.locator('#cal-table tbody tr').first().locator('input').nth(1).fill('090000');
+ page.once('dialog',d=>d.dismiss());
+ await page.locator('#measurement-date').fill('2026-11-29');
+ await expect(page.locator('#measurement-date')).toHaveValue('2026-11-28');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#measurement-date').fill('2026-11-29');
+ await expect(page.locator('#measurement-date')).toHaveValue('2026-11-29');
+ await page.reload();
+ await expect(page.locator('#measurement-date')).toHaveValue('2026-11-29');
+});
