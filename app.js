@@ -93,15 +93,19 @@ function minutesToHms(totalMinutes){
 function decayCorrectToBase(measuredMbq, measuredTime, baseTime, halfLife){
     const dt = measuredTime - baseTime;
 
-    return measuredMbq * Math.pow(2, dt / halfLife);
+    if(measuredMbq === 0) return 0;
+    const factor = Math.pow(2, dt / halfLife);
+    return Number.isFinite(factor) && factor > 0 ? measuredMbq * factor : Math.exp(Math.log(measuredMbq) + Math.LN2 * (dt / halfLife));
 }
 
 function calcRequiredDose(targetMbq, workMinutes, halfLife){
-    return targetMbq * Math.pow(2, workMinutes / halfLife);
+    const factor = Math.pow(2, workMinutes / halfLife);
+    return Number.isFinite(factor) ? targetMbq * factor : Math.exp(Math.log(targetMbq) + Math.LN2 * (workMinutes / halfLife));
 }
 
 function calcReachMinutes(actualDose, targetDose, halfLife){
-    return halfLife * Math.log2(actualDose / targetDose);
+    const ratio = actualDose / targetDose;
+    return halfLife * (Number.isFinite(ratio) && ratio > 0 ? Math.log2(ratio) : Math.log2(actualDose) - Math.log2(targetDose));
 }
 
 function correctedAverage(rows, baseTime, halfLife){
