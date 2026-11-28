@@ -166,3 +166,28 @@ test('CSV export neutralizes formula-like imported cells',async({page})=>{
  expect(csv).toContain('"\'@SUM(1)"');
  expect(csv).toContain('"-12"');
 });
+
+test('native Excel export is a readable ZIP workbook',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#target').fill('123.45');
+ await page.locator('#history-name').fill('測定 & A');
+ await page.locator('#history-save').click();
+ const pending=page.waitForEvent('download');
+ await page.locator('#history-xlsx').click();
+ const download=await pending;
+ expect(download.suggestedFilename()).toBe('amycalc-data.xlsx');
+ const file=await download.path();
+ const bytes=require('node:fs').readFileSync(file);
+ expect(bytes.readUInt32LE(0)).toBe(0x04034b50);
+ const parts={};let p=0;
+ while(bytes.readUInt32LE(p)===0x04034b50){
+ const size=bytes.readUInt32LE(p+18),n=bytes.readUInt16LE(p+26),extra=bytes.readUInt16LE(p+28);
+ const name=bytes.subarray(p+30,p+30+n).toString();
+ const start=p+30+n+extra;parts[name]=bytes.subarray(start,start+size).toString();p=start+size;
+ }
+ expect(parts['xl/workbook.xml']).toContain('AMYCALC');
+ expect(parts['xl/worksheets/sheet1.xml']).toContain('123.45');
+ expect(parts['xl/worksheets/sheet1.xml']).toContain('測定 &amp; A');
+ expect(parts['xl/worksheets/sheet1.xml']).not.toContain('<f>');
+ expect(bytes.readUInt32LE(bytes.length-22)).toBe(0x06054b50);
+});
