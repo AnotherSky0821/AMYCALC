@@ -329,3 +329,13 @@ button{
  .result-block > div:last-child { min-width: 0; overflow-wrap: anywhere; }
  .field { flex-wrap: wrap; }
 }
+
+/* 個別測定日と狭い画面への対応 */
+.left-panel,.right-panel { min-width:0; }
+.left-panel table { width:100%; table-layout:fixed; }
+.left-panel th:first-child { width:44%; }
+.left-panel td input { min-width:0; max-width:100%; padding:6px 2px; }
+.left-panel td input[type=date] { font-size:clamp(12px,1.5vw,16px); }
+.result-block > div:last-child { min-width:0; overflow-wrap:anywhere; }
+#reach,#countdown { font-size:clamp(20px,3vw,40px); }
+@media(max-width:600px){ .root{padding:8px;} .top-panel{gap:10px;} th{font-size:12px;padding:5px;} td{padding:2px;} td input{font-size:14px;} .result-block{padding:10px;} }
