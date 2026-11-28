@@ -16,12 +16,13 @@ test('PWA loads and calculates offline',async({page,context})=>{
  await res.nth(1).fill('090100');
  await res.nth(2).fill('0');
  await expect(page.locator('#actual')).toHaveText('200.00 MBq');
+ await expect.poll(()=>page.evaluate(async()=>!!(await caches.match(location.href)))).toBe(true);
  await context.setOffline(true);
- await page.reload();
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
  await expect(page.locator('#actual')).toHaveText('200.00 MBq');
  await cal.nth(2).fill('300');
  await expect(page.locator('#actual')).toHaveText('300.00 MBq');
- await page.reload();
+ await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
  await expect(cal.nth(2)).toHaveValue('300');
  await expect(page.locator('#actual')).toHaveText('300.00 MBq');
 });
