@@ -95,3 +95,24 @@ test('changing inherited measurement date requires confirmation',async({page})=>
  await page.reload();
  await expect(page.locator('#measurement-date')).toHaveValue('2026-11-29');
 });
+
+test('stale tab cannot overwrite newer saved data',async({page,context})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ const other=await context.newPage();
+ await other.goto('http://127.0.0.1:8765/');
+ await page.locator('#target').fill('123.45');
+ await other.locator('#target').fill('999');
+ await expect(other.locator('#storage-warning')).toContainText('別のタブ');
+ await other.reload();
+ await expect(other.locator('#target')).toHaveValue('123.45');
+ await other.locator('#target').fill('150');
+ await expect(other.locator('#storage-warning')).toBeEmpty();
+ await page.reload();
+ await expect(page.locator('#target')).toHaveValue('150');
+});
+test('storage write failure is visible',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.evaluate(()=>{Storage.prototype.setItem=function(){throw new Error('simulated storage failure');};});
+ await page.locator('#target').fill('123');
+ await expect(page.locator('#storage-warning')).toContainText('保存に失敗');
+});
