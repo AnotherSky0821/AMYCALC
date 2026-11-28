@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
-const element = () => ({value:'',style:{},addEventListener(){},querySelectorAll(){return []},appendChild(){}});
+const element = () => ({value:'',style:{},addEventListener(){},setAttribute(){},querySelectorAll(){return []},appendChild(){}});
 const context = vm.createContext({document:{getElementById:element,querySelector:element,createElement:element},localStorage:{getItem(){return null}},setInterval(){},console});
 vm.runInContext(source,context);
 const call = (name,...args) => context[name](...args);
@@ -28,3 +28,6 @@ test('clock wraps at midnight',()=>assert.equal(call('minutesToHms',1440),'00:00
 test('zero residual remains zero even with extreme decay factor',()=>assert.equal(call('decayCorrectToBase',0,1000,0,0.001),0));
 test('reach avoids overflowing intermediate ratio',()=>assert.ok(Number.isFinite(call('calcReachMinutes',1e300,1e-300,1))));
 test('fractional half-life and seconds',()=>assert.ok(Math.abs(call('decayCorrectToBase',100,0.5,0,0.5)-200)<1e-10));
+
+test('measurements across midnight retain elapsed time',()=>assert.equal(call('datedMinutes','2026-11-29','000030')-call('datedMinutes','2026-11-28','235930'),1));
+test('invalid calendar date rejected',()=>assert.throws(()=>call('datedMinutes','2026-02-30','090000')));
