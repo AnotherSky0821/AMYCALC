@@ -116,3 +116,32 @@ test('storage write failure is visible',async({page})=>{
  await page.locator('#target').fill('123');
  await expect(page.locator('#storage-warning')).toContainText('保存に失敗');
 });
+
+test('history CSV export import and reset',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#target').fill('123.45');
+ await page.locator('#history-name').fill('測定, "A"');
+ await page.locator('#history-save').click();
+ await expect(page.locator('#history-list')).toContainText('測定, "A"');
+ const downloadPromise=page.waitForEvent('download');
+ await page.locator('#history-export').click();
+ const download=await downloadPromise;
+ const file=await download.path();
+ const csv=require('node:fs').readFileSync(file,'utf8');
+ expect(csv).toContain('123.45');
+ expect(csv).toContain('測定, ""A""');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-reset-all').click();
+ await expect(page.locator('#target')).toHaveValue('185');
+ await expect(page.locator('#history-list li')).toHaveCount(0);
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-import').setInputFiles({name:'backup.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+ await expect(page.locator('#history-list li')).toHaveCount(2);
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-list li').last().getByRole('button',{name:'復元'}).click();
+ await expect(page.locator('#target')).toHaveValue('123.45');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-reset').click();
+ await expect(page.locator('#target')).toHaveValue('185');
+ await expect(page.locator('#history-list li')).toHaveCount(2);
+});
