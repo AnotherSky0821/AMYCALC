@@ -7,6 +7,15 @@
  function modeStatus(){el("storage-mode-status").textContent=mode.value==="shared-file"?"ファイル共有：Excel・CSVを許可された共有フォルダに手動保存し、他端末で取り込んでください。自動同期はありません。":"端末内のみ：作業・履歴はこのブラウザに保存されます。外部への自動送信はありません。";}
  try{mode.value=localStorage.getItem(modeKey)==="shared-file"?"shared-file":"local";}catch(e){mode.value="local";}
  modeStatus();
+ el("history-share").onclick=async()=>{
+ try{
+ if(mode.value!=="shared-file")throw Error("ファイル共有モードを選択してください");
+ const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot(),results:resultSnapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
+ const file=new File([workbook([header,...entries])],"amycalc-data.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+ if(!navigator.canShare?.({files:[file]})||!navigator.share)throw Error("この環境では直接共有できません。Excel出力から共有してください");
+ await navigator.share({files:[file],title:"AMYCALC データ"});report("共有操作が完了しました");
+ }catch(e){report(e.name==="AbortError"?"共有をキャンセルしました":"共有できませんでした: "+e.message);}
+ };
  mode.onchange=()=>{try{localStorage.setItem(modeKey,mode.value);modeStatus();}catch(e){report("保存モードを記憶できませんでした");modeStatus();}};
  const scalar=v=>typeof v==="string" || (typeof v==="number" && Number.isFinite(v));
  const rows=v=>Array.isArray(v)&&v.length<=5&&v.every(x=>x&&typeof x.time==="string"&&scalar(x.dose)&&(x.date===undefined||typeof x.date==="string"));
