@@ -52,6 +52,30 @@
  if(closed||c==='"')throw Error("CSVの引用符が不正です");field+=c;
  }if(quoted)throw Error("CSVの引用符が閉じていません");if(row.length||field||closed){row.push(field);out.push(row);}return out;
  }
+
+ // ZIP (stored entries) and SpreadsheetML: no external library or network.
+ function workbook(rows){
+ const enc=new TextEncoder(), chunks=[], central=[];let offset=0;
+ const xml=v=>String(v??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ const crc=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+ function record(size,fields){const a=new Uint8Array(size),d=new DataView(a.buffer);for(const [p,n,w] of fields)d[w===2?"setUint16":"setUint32"](p,n,true);return a;}
+ function add(name,body){const n=enc.encode(name),b=enc.encode(body),c=crc(b);
+ const h=record(30,[[0,0x04034b50,4],[4,20,2],[14,c,4],[18,b.length,4],[22,b.length,4],[26,n.length,2]]);
+ const z=record(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[16,c,4],[20,b.length,4],[24,b.length,4],[28,n.length,2],[42,offset,4]]);
+ chunks.push(h,n,b);central.push(z,n);offset+=h.length+n.length+b.length;}
+ const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main",rel="http://schemas.openxmlformats.org/package/2006/relationships",office="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+ add("[Content_Types].xml",'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+ add("_rels/.rels",'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+office+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ add("xl/workbook.xml",'<workbook xmlns="'+ns+'" xmlns:r="'+office+'"><sheets><sheet name="AMYCALC" sheetId="1" r:id="rId1"/></sheets></workbook>');
+ add("xl/_rels/workbook.xml.rels",'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+office+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+ add("xl/worksheets/sheet1.xml",'<worksheet xmlns="'+ns+'"><sheetData>'+rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map(v=>'<c t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join("")+'</row>').join("")+'</sheetData></worksheet>');
+ const length=central.reduce((n,b)=>n+b.length,0),count=central.length/2;
+ return new Blob([...chunks,...central,record(22,[[0,0x06054b50,4],[8,count,2],[10,count,2],[12,length,4],[16,offset,4]])],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+ }
+ el("history-xlsx").onclick=()=>run(()=>{
+ const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot(),results:resultSnapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
+ const url=URL.createObjectURL(workbook([header,...entries]));const a=document.createElement("a");a.href=url;a.download="amycalc-data.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);report("Excelファイルを出力しました");
+ });
  el("history-export").onclick=()=>run(()=>{
  const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot(),results:resultSnapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
  const csv="\uFEFF"+[header,...entries].map(row=>row.map(quote).join(",")).join("\r\n");
