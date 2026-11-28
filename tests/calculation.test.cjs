@@ -31,3 +31,6 @@ test('fractional half-life and seconds',()=>assert.ok(Math.abs(call('decayCorrec
 
 test('measurements across midnight retain elapsed time',()=>assert.equal(call('datedMinutes','2026-11-29','000030')-call('datedMinutes','2026-11-28','235930'),1));
 test('invalid calendar date rejected',()=>assert.throws(()=>call('datedMinutes','2026-02-30','090000')));
+
+test('mean does not overflow when finite readings sum above maximum',()=>assert.equal(call('correctedAverage',[{dose:1e308,time:0},{dose:1e308,time:0}],0,110),1e308));
+test('nonfinite corrected reading is rejected',()=>assert.throws(()=>call('correctedAverage',[{dose:1e308,time:110}],0,110)));
