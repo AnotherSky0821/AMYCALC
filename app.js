@@ -144,7 +144,8 @@ function createRow(table){
 
     const tdDate = document.createElement("td");
     const dateInput = document.createElement("input");
-    dateInput.type = "date";
+    dateInput.type = "hidden";
+    tdDate.hidden = true;
     dateInput.setAttribute("aria-label","個別測定日（空欄は共通日）");
     dateInput.addEventListener("change",()=>{saveState();calculate();});
     const tdTime = document.createElement("td");
@@ -219,10 +220,11 @@ function getRows(table){
             throw new Error((index+1)+"行目のMBqが未入力です");
         }
 
+        if(inputs[0].value && inputs[0].value !== measurementDate.value) throw new Error("旧データに異なる測定日があります。履歴を保管し、測定データをクリアしてください");
         const value = Number(dose);
         if(!Number.isFinite(value) || value < 0) throw new Error((index+1)+"行目のMBqが不正です");
         rows.push({
-            time: datedMinutes(inputs[0].value || measurementDate.value,time),
+            time: datedMinutes(measurementDate.value,time),
             dose: value
         });
     });
@@ -313,7 +315,7 @@ function restoreState(){
        (state.date !== undefined && typeof state.date !== 'string')){
         throw new Error("保存データの構造が不正です");
     }
-    measurementDate.value = typeof state.date === 'string' ? state.date : '';
+    measurementDate.value = state.date || localDateString();
     targetInput.value = state.target;
     workInput.value = state.work;
     halfInput.value = state.half;
@@ -369,7 +371,7 @@ function calculate(){
         validateTimeOrder(calRows,"検定放射能計");
         validateTimeOrder(resRows,"残量計");
 
-        if(resRows[0].time < calRows[calRows.length-1].time) throw new Error('残量測定が検定測定より前です。日付と時刻を確認してください');
+        if(resRows[0].time < calRows[calRows.length-1].time) throw new Error('残量測定が検定測定より前です。同日内の時刻を確認してください');
         const baseTime = calRows[0].time;
 
         const calAvg = correctedAverage(calRows,baseTime,half);
