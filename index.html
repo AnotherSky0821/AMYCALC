@@ -168,6 +168,8 @@
 <button id="offline-check" type="button">保存状態を確認</button>
 <button id="offline-persist" type="button">永続ストレージを要求</button>
 <p id="offline-persistence" role="status"></p>
+<button id="offline-export" type="button">アプリ本体をHTMLで保存</button>
+<p id="offline-export-status" role="status"></p>
 <p>端末やブラウザによるデータ消去を完全には防止できません。CSVバックアップも保管してください。</p>
 </section>
 <script src="app.js"></script>
@@ -189,7 +191,7 @@ async function check(){
  if(!("serviceWorker" in navigator)||!("caches" in window)){status.textContent="この環境ではオフラインキャッシュを確認できません";return;}
  const reg=await navigator.serviceWorker.getRegistration();
  if(!reg?.active||!navigator.serviceWorker.controller){status.textContent="準備中：初回保存後に再読み込みしてください";return;}
- const cacheName="amycalc:"+reg.scope+":v17";
+ const cacheName="amycalc:"+reg.scope+":v18";
  if(!(await caches.has(cacheName))){status.textContent="キャッシュ未確認：更新後に再読み込みしてください";return;}
  const cache=await caches.open(cacheName);
  const results=await Promise.all(files.map(p=>cache.match(new URL(p,reg.scope).href)));
@@ -207,6 +209,31 @@ document.getElementById("offline-persist").onclick=async()=>{
 navigator.serviceWorker?.addEventListener("controllerchange",check);
 check();persisted();
 })();
+</script>
+
+<script>
+document.getElementById("offline-export").onclick=async()=>{
+ const status=document.getElementById("offline-export-status");
+ try{
+ const reg=await navigator.serviceWorker?.getRegistration();
+ if(!reg?.active||!navigator.serviceWorker.controller)throw Error("オフライン準備後に再読み込みしてください");
+ const name="amycalc:"+reg.scope+":v18";
+ if(!(await caches.has(name)))throw Error("最新版のキャッシュがありません");
+ const cache=await caches.open(name);
+ async function asset(path){const response=await cache.match(new URL(path,reg.scope).href);if(!response?.ok)throw Error(path+" が保存されていません");return response;}
+ const [html,css,app,history,icon]=await Promise.all(["index.html","style.css","app.js","history.js","icons/icon-192.png"].map(asset));
+ const doc=new DOMParser().parseFromString(await html.text(),"text/html");
+ doc.querySelectorAll('link[rel="manifest"],link[rel="apple-touch-icon"]').forEach(x=>x.remove());
+ const style=doc.createElement("style");style.textContent=await css.text();doc.querySelector('link[rel="stylesheet"]').replaceWith(style);
+ const iconLink=doc.createElement("link");iconLink.rel="icon";const bytes=new Uint8Array(await icon.arrayBuffer());let binary="";for(const b of bytes)binary+=String.fromCharCode(b);iconLink.href="data:image/png;base64,"+btoa(binary);doc.head.append(iconLink);
+ for(const [path,response] of [["app.js",app],["history.js",history]]){
+ const script=doc.createElement("script");script.textContent=(await response.text()).replace(/<\/script/gi,"<\\/script");doc.querySelector('script[src="'+path+'"]').replaceWith(script);
+ }
+ doc.querySelectorAll("script:not([src])").forEach(x=>{if(x.textContent.includes("navigator.serviceWorker")&&!x.textContent.includes("function calculate()")&&!x.textContent.includes("function snapshot()"))x.remove();});
+ const panel=doc.querySelector('section[aria-label="オフライン管理"]');panel.replaceChildren();const p=doc.createElement("p");p.textContent="単一HTML版：外部通信不要。端末内保存は実行環境に依存します。CSVでバックアップしてください。";panel.append(p);
+ const url=URL.createObjectURL(new Blob(["<!DOCTYPE html>\n"+doc.documentElement.outerHTML],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="AMYCALC_Offline.html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="アプリ本体を出力しました（測定データは含みません）";
+ }catch(e){status.textContent="出力失敗："+e.message;}
+};
 </script>
 </body>
 </html>
