@@ -24,3 +24,7 @@ test('corrected mean uses common reference',()=>{
  assert.equal(call('correctedAverage',[{dose:200,time:0},{dose:100,time:110}],0,110),200);
 });
 test('clock wraps at midnight',()=>assert.equal(call('minutesToHms',1440),'00:00:00'));
+
+test('zero residual remains zero even with extreme decay factor',()=>assert.equal(call('decayCorrectToBase',0,1000,0,0.001),0));
+test('reach avoids overflowing intermediate ratio',()=>assert.ok(Number.isFinite(call('calcReachMinutes',1e300,1e-300,1))));
+test('fractional half-life and seconds',()=>assert.ok(Math.abs(call('decayCorrectToBase',100,0.5,0,0.5)-200)<1e-10));
