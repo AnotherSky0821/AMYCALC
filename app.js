@@ -279,7 +279,17 @@ function restoreState(){
 
     const state = JSON.parse(json);
 
-    if(!state || typeof state !== 'object') return;
+    if(!state || typeof state !== 'object' || Array.isArray(state)) throw new Error("保存データの形式が不正です");
+    const scalar = value => typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+    const validRows = rows => Array.isArray(rows) && rows.length <= DEFAULT_ROWS && rows.every(row =>
+        row && typeof row === 'object' && !Array.isArray(row) &&
+        typeof row.time === 'string' && scalar(row.dose) &&
+        (row.date === undefined || typeof row.date === 'string'));
+    if(![state.target,state.work,state.half,state.offset ?? 0].every(scalar) ||
+       !validRows(state.cal) || !validRows(state.res) ||
+       (state.date !== undefined && typeof state.date !== 'string')){
+        throw new Error("保存データの構造が不正です");
+    }
     measurementDate.value = typeof state.date === 'string' ? state.date : '';
     targetInput.value = state.target;
     workInput.value = state.work;
@@ -305,7 +315,7 @@ function restoreState(){
 
     if(state.cal) fill(calTable,state.cal);
     if(state.res) fill(resTable,state.res);
-    } catch (ex) { console.warn("復元できません", ex); }
+    } catch (ex) { console.warn("復元できません", ex); initializeTables(); }
 }
 
 function calculate(){
