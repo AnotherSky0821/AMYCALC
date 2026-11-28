@@ -223,3 +223,14 @@ test('storage preference persists and full reset restores local mode',async({pag
  await page.locator('#history-reset-all').click();
  await expect(page.locator('#storage-mode')).toHaveValue('local');
 });
+
+test('sharing is disabled locally and cancel prevents native sharing',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await expect(page.locator('#history-share')).toBeDisabled();
+ await page.locator('#storage-mode').selectOption('shared-file');
+ await expect(page.locator('#history-share')).toBeEnabled();
+ await page.evaluate(()=>{window.shareCalled=false;Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{window.shareCalled=true;}});Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});});
+ page.once('dialog',d=>d.dismiss());
+ await page.locator('#history-share').click();
+ expect(await page.evaluate(()=>window.shareCalled)).toBe(false);
+});
