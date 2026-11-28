@@ -2,6 +2,12 @@
 (()=>{
  const key="amy-history-v1", el=id=>document.getElementById(id);
  const report=message=>{el("history-status").textContent=message;};
+
+ const modeKey="amy-storage-mode",mode=el("storage-mode");
+ function modeStatus(){el("storage-mode-status").textContent=mode.value==="shared-file"?"ファイル共有：Excel・CSVを許可された共有フォルダに手動保存し、他端末で取り込んでください。自動同期はありません。":"端末内のみ：作業・履歴はこのブラウザに保存されます。外部への自動送信はありません。";}
+ try{mode.value=localStorage.getItem(modeKey)==="shared-file"?"shared-file":"local";}catch(e){mode.value="local";}
+ modeStatus();
+ mode.onchange=()=>{try{localStorage.setItem(modeKey,mode.value);modeStatus();}catch(e){report("保存モードを記憶できませんでした");modeStatus();}};
  const scalar=v=>typeof v==="string" || (typeof v==="number" && Number.isFinite(v));
  const rows=v=>Array.isArray(v)&&v.length<=5&&v.every(x=>x&&typeof x.time==="string"&&scalar(x.dose)&&(x.date===undefined||typeof x.date==="string"));
  const valid=s=>s&&typeof s==="object"&&[s.target,s.work,s.half,s.offset??0].every(scalar)&&rows(s.cal)&&rows(s.res)&&(s.date===undefined||typeof s.date==="string");
@@ -109,7 +115,7 @@
  const a=read(),seen=new Set(a.map(x=>JSON.stringify(x)));for(const x of entries){const k=JSON.stringify(x);if(!seen.has(k)){a.push(x);seen.add(k);}}write(a);render();report("ファイルを取り込みました。履歴から復元できます");
  }catch(err){report("取り込み失敗: "+err.message);}finally{e.target.value="";}
  };
- function reset(all){run(()=>{if(!confirm(all?"端末内の作業と全履歴を消去しますか？":"作業データと計算条件を初期化しますか？ 履歴は保持します。"))return;if(localStorage.getItem("amy-state")!==lastStoredState)throw Error("別のタブで作業が変更されています。再読み込みしてください");if(all)localStorage.removeItem(key);localStorage.removeItem("amy-state");location.reload();});}
+ function reset(all){run(()=>{if(!confirm(all?"端末内の作業と全履歴を消去しますか？":"作業データと計算条件を初期化しますか？ 履歴は保持します。"))return;if(localStorage.getItem("amy-state")!==lastStoredState)throw Error("別のタブで作業が変更されています。再読み込みしてください");if(all){localStorage.removeItem(key);localStorage.removeItem(modeKey);}localStorage.removeItem("amy-state");location.reload();});}
  el("history-reset").onclick=()=>reset(false);
  el("history-reset-all").onclick=()=>reset(true);
  el("history-search").oninput=()=>run(render);
