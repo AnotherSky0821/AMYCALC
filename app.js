@@ -257,6 +257,7 @@ function serializeTable(table){
     return rows;
 }
 
+let lastStoredState = null;
 function storageWarning(message){
     document.getElementById("storage-warning").textContent = message;
 }
@@ -272,13 +273,23 @@ function saveState(){
         res: serializeTable(resTable)
     };
 
-    try { localStorage.setItem("amy-state", JSON.stringify(state)); storageWarning(""); }
+    try {
+        if(localStorage.getItem("amy-state") !== lastStoredState){
+            storageWarning("別のタブで保存データが変更されました。このタブの保存を停止しました。入力内容を確認してから再読み込みしてください。");
+            return;
+        }
+        const json = JSON.stringify(state);
+        localStorage.setItem("amy-state", json);
+        lastStoredState = json;
+        storageWarning("");
+    }
     catch (ex) { console.warn("保存できません", ex); storageWarning("保存に失敗しました。再読み込みすると入力が失われる可能性があります。"); }
 }
 
 function restoreState(){
     try {
     const json = localStorage.getItem("amy-state");
+    lastStoredState = json;
     if(!json) return;
 
     const state = JSON.parse(json);
