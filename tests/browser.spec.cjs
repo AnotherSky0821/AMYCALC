@@ -191,3 +191,23 @@ test('native Excel export is a readable ZIP workbook',async({page})=>{
  expect(parts['xl/worksheets/sheet1.xml']).not.toContain('<f>');
  expect(bytes.readUInt32LE(bytes.length-22)).toBe(0x06054b50);
 });
+
+test('native Excel backup round trip preserves current work',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#target').fill('123.45');
+ await page.locator('#history-name').fill('Excel復元');
+ await page.locator('#history-save').click();
+ const pending=page.waitForEvent('download');
+ await page.locator('#history-xlsx').click();
+ const bytes=require('node:fs').readFileSync(await (await pending).path());
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-reset-all').click();
+ await expect(page.locator('#target')).toHaveValue('185');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-import').setInputFiles({name:'backup.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
+ await expect(page.locator('#history-list li')).toHaveCount(2);
+ await expect(page.locator('#target')).toHaveValue('185');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-list li').last().getByRole('button',{name:'復元'}).click();
+ await expect(page.locator('#target')).toHaveValue('123.45');
+});
