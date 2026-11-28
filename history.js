@@ -22,7 +22,7 @@
  if(!confirm("この履歴を削除しますか？"))return;
  const current=read();if(JSON.stringify(current[i])!==JSON.stringify(entry))throw Error("履歴が変更されました。再読み込みしてください");
  current.splice(i,1);write(current);render();
- });li.append(restore,remove);if(entry.results){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="保存時の計算結果";details.append(summary);for(const [id,label] of resultFields){const p=document.createElement("div");p.textContent=label+": "+String(entry.results[id]??"--");details.append(p);}li.append(details);}list.append(li);
+ });li.append(restore,remove);if(entry.results){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="保存時の計算結果（参考・復元時に再計算）";details.append(summary);for(const [id,label] of resultFields){const p=document.createElement("div");p.textContent=label+": "+String(entry.results[id]??"--");details.append(p);}li.append(details);}list.append(li);
  });}
  const resultFields=[["required","必要放射能"],["cal-avg","検定平均"],["res-avg","残量平均"],["actual","実投与量"],["difference","差分"],["reach","希望放射能到達時刻"],["countdown","保存時残り時間"],["status","保存時状態"]];
  function resultSnapshot(){calculate();return Object.fromEntries(resultFields.map(([id])=>[id,el(id).textContent.trim()]));}
@@ -36,7 +36,12 @@
  for(const group of ["検定","残量"])for(let i=1;i<=5;i++)for(const field of ["日付","時刻","MBq"])header.push(group+i+field);
  const oldHeader=header.slice();
  header.push(...resultFields.map(([,label])=>label));
- const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+ const safeCell=v=>{
+ const t=String(v??"");
+ if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(t))return t;
+ return /^[\s\uFEFF]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(t)||/^[\t\r\n]/.test(t)?"'"+t:t;
+ };
+ const quote=v=>'"'+safeCell(v).replace(/"/g,'""')+'"';
  const safeName=v=>/^[\s]*[=+\-@']/.test(v)?"'"+v:v;
  function encode(entry,type){const s=entry.state;const a=[type,safeName(entry.name),entry.savedAt,s.date,s.target,s.work,s.half,s.offset??0];for(const group of [s.cal,s.res])for(let i=0;i<5;i++){const row=group[i]||{};a.push(row.date,row.time,row.dose);}a.push(...resultFields.map(([id])=>entry.results?.[id]??""));return a;}
  function parseCsv(text){
