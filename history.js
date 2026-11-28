@@ -81,12 +81,32 @@
  const csv="\uFEFF"+[header,...entries].map(row=>row.map(quote).join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="amycalc-data.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);report("CSVを出力しました");
  });
+
+ async function readOwnWorkbook(file){
+ const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer),decoder=new TextDecoder("utf-8",{fatal:true});
+ let p=0,sheet=null;
+ while(p+30<=b.length&&d.getUint32(p,true)===0x04034b50){
+ const flags=d.getUint16(p+6,true),method=d.getUint16(p+8,true),size=d.getUint32(p+18,true),n=d.getUint16(p+26,true),extra=d.getUint16(p+28,true),start=p+30+n+extra;
+ if(flags!==0||method!==0||start+size>b.length)throw Error("AMYCALCから直接出力したExcelのみ対応しています。編集済みExcelはCSVで保存してください");
+ const name=decoder.decode(b.subarray(p+30,p+30+n));
+ if(name==="xl/worksheets/sheet1.xml"){if(sheet!==null)throw Error("シートが重複しています");sheet=decoder.decode(b.subarray(start,start+size));}
+ p=start+size;
+ }
+ if(sheet===null||p+4>b.length||d.getUint32(p,true)!==0x02014b50)throw Error("Excel形式が不正です");
+ if(/<!DOCTYPE|<!ENTITY/i.test(sheet))throw Error("不正なXMLです");
+ const doc=new DOMParser().parseFromString(sheet,"application/xml"),ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+ if(doc.getElementsByTagName("parsererror").length||doc.documentElement.namespaceURI!==ns||doc.documentElement.localName!=="worksheet")throw Error("シート形式が不正です");
+ return Array.from(doc.getElementsByTagNameNS(ns,"row"),row=>Array.from(row.children,c=>{
+ if(c.localName!=="c"||c.getAttribute("t")!=="inlineStr"||c.getElementsByTagNameNS(ns,"f").length)throw Error("未対応のセル形式です");
+ const t=c.getElementsByTagNameNS(ns,"t");if(t.length!==1)throw Error("セル形式が不正です");return t[0].textContent;
+ }));
+ }
  el("history-import").onchange=async e=>{
  try{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024)throw Error("ファイルが大きすぎます");
- const data=parseCsv((await file.text()).replace(/^\uFEFF/,""));const incoming=data.shift();const legacy=JSON.stringify(incoming)===JSON.stringify(oldHeader);if(!legacy&&JSON.stringify(incoming)!==JSON.stringify(header))throw Error("AMYCALCのCSV形式ではありません");
+ const data=/\.xlsx$/i.test(file.name)?await readOwnWorkbook(file):parseCsv((await file.text()).replace(/^\uFEFF/,""));const incoming=data.shift();const legacy=JSON.stringify(incoming)===JSON.stringify(oldHeader);if(!legacy&&JSON.stringify(incoming)!==JSON.stringify(header))throw Error("AMYCALCのデータ形式ではありません");
  const entries=data.map(a=>{if(a.length!==(legacy?oldHeader.length:header.length)||!["作業","履歴"].includes(a[0]))throw Error("CSVの列が不正です");const state={date:a[3],target:a[4],work:a[5],half:a[6],offset:a[7],cal:[],res:[]};let j=8;for(const group of [state.cal,state.res])for(let i=0;i<5;i++)group.push({date:a[j++],time:a[j++],dose:a[j++]});const entry={name:a[1].replace(/^'(?=[\s]*[=+\-@'])/,""),savedAt:a[2],state};if(!legacy&&a.slice(j).some(Boolean))entry.results=Object.fromEntries(resultFields.map(([id],i)=>[id,a[j+i]]));if(!validEntry(entry))throw Error("CSVの値が不正です");return entry;});
- if(!confirm("CSVの作業・履歴データを履歴に追加しますか？ 現在の作業は保持します。"))return;
- const a=read(),seen=new Set(a.map(x=>JSON.stringify(x)));for(const x of entries){const k=JSON.stringify(x);if(!seen.has(k)){a.push(x);seen.add(k);}}write(a);render();report("CSVを取り込みました。履歴から復元できます");
+ if(!confirm("ファイルの作業・履歴データを履歴に追加しますか？ 現在の作業は保持します。"))return;
+ const a=read(),seen=new Set(a.map(x=>JSON.stringify(x)));for(const x of entries){const k=JSON.stringify(x);if(!seen.has(k)){a.push(x);seen.add(k);}}write(a);render();report("ファイルを取り込みました。履歴から復元できます");
  }catch(err){report("取り込み失敗: "+err.message);}finally{e.target.value="";}
  };
  function reset(all){run(()=>{if(!confirm(all?"端末内の作業と全履歴を消去しますか？":"作業データと計算条件を初期化しますか？ 履歴は保持します。"))return;if(localStorage.getItem("amy-state")!==lastStoredState)throw Error("別のタブで作業が変更されています。再読み込みしてください");if(all)localStorage.removeItem(key);localStorage.removeItem("amy-state");location.reload();});}
