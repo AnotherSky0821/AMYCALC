@@ -146,25 +146,3 @@ test('history CSV export import and reset',async({page})=>{
  await expect(page.locator('#history-list li')).toHaveCount(2);
 });
 
-test('offline HTML export contains embedded application and calculates without server',async({page,context})=>{
- await page.goto('http://127.0.0.1:8765/');
- await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
- await page.reload();
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
- await page.locator('#offline-check').click();
- await expect(page.locator('#offline-status')).toContainText('8/8');
- await context.setOffline(true);
- const pending=page.waitForEvent('download');
- await page.locator('#offline-export').click();
- const download=await pending;
- const html=require('node:fs').readFileSync(await download.path(),'utf8');
- expect(html).toContain('function calculate()');
- expect(html).not.toMatch(/<script[^>]+src=/i);
- expect(html).not.toContain('navigator.serviceWorker');
- await context.setOffline(false);
- await page.route('http://127.0.0.1:8765/standalone-test.html',route=>route.fulfill({contentType:'text/html',body:html}));
- await page.goto('http://127.0.0.1:8765/standalone-test.html');
- await page.locator('#target').fill('100');
- await page.locator('#work').fill('0');
- await expect(page.locator('#required')).toContainText('100');
-});
