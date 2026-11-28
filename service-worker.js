@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "amycalc:" + self.registration.scope + ":";
-const CACHE_NAME = CACHE_PREFIX + "v12";
+const CACHE_NAME = CACHE_PREFIX + "v13";
 const FILES = ["./","./index.html","./style.css","./app.js","./history.js","./manifest.json","./icons/icon-192.png","./icons/icon-512.png"];
 self.addEventListener("install", event => {
  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(FILES.map(url => new Request(url,{cache:'reload'})))));
