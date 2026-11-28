@@ -1,0 +1,37 @@
+const {test,expect}=require('@playwright/test');
+test.use({serviceWorkers:'block'});
+test('measurement, reload and reset',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#measurement-date').fill('2026-11-28');
+ await page.locator('#target').fill('100');
+ await page.locator('#work').fill('0');
+ await page.locator('#half').fill('110');
+ const cal=page.locator('#cal-table tbody tr').first().locator('input');
+ const res=page.locator('#res-table tbody tr').first().locator('input');
+ await cal.nth(1).fill('235930');
+ await cal.nth(2).fill('200');
+ await res.nth(0).fill('2026-11-29');
+ await res.nth(1).fill('000030');
+ await res.nth(2).fill('0');
+ await expect(page.locator('#actual')).toHaveText('200.00 MBq');
+ await expect(page.locator('#reach')).toContainText('2026-11-29');
+ await page.reload();
+ await expect(res.nth(0)).toHaveValue('2026-11-29');
+ await expect(page.locator('#actual')).toHaveText('200.00 MBq');
+ await res.nth(1).fill('240000');
+ await expect(page.locator('#actual')).toHaveText('--');
+ await res.nth(1).fill('000030');
+ await expect(page.locator('#actual')).toHaveText('200.00 MBq');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#reset-measurements').click();
+ await expect(cal.nth(2)).toHaveValue('');
+ await expect(page.locator('#target')).toHaveValue('100');
+ await expect(page.locator('#actual')).toHaveText('--');
+ await page.reload();
+ await expect(res.nth(2)).toHaveValue('');
+});
+test('mobile viewport does not overflow',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('http://127.0.0.1:8765/');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
