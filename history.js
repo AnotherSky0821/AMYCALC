@@ -10,6 +10,8 @@
  function write(a){localStorage.setItem(key,JSON.stringify(a));}
  function run(fn){try{fn();}catch(e){report("処理できませんでした: "+e.message);}}
  function render(){const list=el("history-list");list.replaceChildren();read().forEach((entry,i)=>{
+ const query=el("history-search").value.trim().toLowerCase();
+ if(query && ![entry.name,entry.savedAt,entry.state.date,...entry.state.cal.map(x=>x.date),...entry.state.res.map(x=>x.date)].some(v=>String(v??"").toLowerCase().includes(query)))return;
  const li=document.createElement("li");li.textContent=entry.name+" — "+new Date(entry.savedAt).toLocaleString("ja-JP")+" ";
  const restore=document.createElement("button");restore.textContent="復元";restore.onclick=()=>run(()=>{
  if(!confirm("現在の作業データを履歴の内容で置き換えますか？"))return;
@@ -57,5 +59,6 @@
  function reset(all){run(()=>{if(!confirm(all?"端末内の作業と全履歴を消去しますか？":"作業データと計算条件を初期化しますか？ 履歴は保持します。"))return;if(localStorage.getItem("amy-state")!==lastStoredState)throw Error("別のタブで作業が変更されています。再読み込みしてください");if(all)localStorage.removeItem(key);localStorage.removeItem("amy-state");location.reload();});}
  el("history-reset").onclick=()=>reset(false);
  el("history-reset-all").onclick=()=>reset(true);
+ el("history-search").oninput=()=>run(render);
  run(render);
 })();
