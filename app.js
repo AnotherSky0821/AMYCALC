@@ -408,13 +408,29 @@ function resetMeasurements(){
     if(!confirm("検定・残量の全測定データを消去しますか？ 計算条件は保持します。")) return;
     initializeTables();
     measurementDate.value = localDateString();
+    previousMeasurementDate = measurementDate.value;
     saveState();
     calculate();
 }
 
 /* events */
 document.getElementById("reset-measurements").addEventListener("click",resetMeasurements);
-measurementDate.addEventListener('change',()=>{saveState();calculate();});
+let previousMeasurementDate = measurementDate.value;
+measurementDate.addEventListener('change',()=>{
+    const hasInheritedRows = [calTable,resTable].some(table =>
+        Array.from(table.querySelectorAll("tr")).some(tr=>{
+            const inputs=tr.querySelectorAll("input");
+            return !inputs[0].value && (inputs[1].value || inputs[2].value);
+        }));
+    if(hasInheritedRows && !confirm("共通測定日を変更すると、個別測定日が空欄の測定データの日付も変更されます。続行しますか？")){
+        measurementDate.value=previousMeasurementDate;
+        calculate();
+        return;
+    }
+    previousMeasurementDate=measurementDate.value;
+    saveState();
+    calculate();
+});
 targetInput.addEventListener("input",()=>{saveState();calculate();});
 workInput.addEventListener("input",()=>{saveState();calculate();});
 halfInput.addEventListener("input",()=>{saveState();calculate();});
@@ -429,6 +445,7 @@ offsetInput.addEventListener("input",()=>{
 /* init */
 initializeTables();
 restoreState();
+previousMeasurementDate = measurementDate.value;
 calculate();
 
 setInterval(calculate,1000);
