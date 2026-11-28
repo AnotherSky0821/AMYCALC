@@ -290,7 +290,15 @@ function restoreState(){
     try {
     const json = localStorage.getItem("amy-state");
     lastStoredState = json;
-    if(!json) return;
+    if(!json){
+        measurementDate.value = localDateString();
+        targetInput.value = "185";
+        workInput.value = "15";
+        halfInput.value = "109.8";
+        offsetInput.value = "0";
+        timeOffsetMs = 0;
+        return;
+    }
 
     const state = JSON.parse(json);
 
