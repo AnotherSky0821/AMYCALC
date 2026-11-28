@@ -18,7 +18,7 @@ test('activation removes only obsolete caches in its own scope',async({page})=>{
  await page.reload();
  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
  const keys=await page.evaluate(()=>caches.keys());
- expect(keys).toContain('amycalc:'+url+':v24');
+ expect(keys).toContain('amycalc:'+url+':v25');
  expect(keys).not.toContain('amycalc:'+url+':v0');
  expect(keys).toContain('amycalc:http://127.0.0.1:8765/other/:v0');
  expect(keys).toContain('amy-v3');
