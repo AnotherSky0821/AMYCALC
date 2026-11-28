@@ -155,6 +155,7 @@
 <label for="history-name">履歴名（任意）</label><input id="history-name" maxlength="100">
 <button id="history-save" type="button">現在の作業を履歴保存</button>
 <button id="history-export" type="button">CSV出力（Excel対応）</button>
+<button id="history-xlsx" type="button">Excel出力 (.xlsx)</button>
 <label for="history-import">CSV入力</label><input id="history-import" type="file" accept=".csv,text/csv">
 <button id="history-reset" type="button">作業データをリセット</button>
 <button id="history-reset-all" type="button">端末内データを全消去</button>
@@ -191,7 +192,7 @@ async function check(){
  if(!("serviceWorker" in navigator)||!("caches" in window)){status.textContent="この環境ではオフラインキャッシュを確認できません";return;}
  const reg=await navigator.serviceWorker.getRegistration();
  if(!reg?.active||!navigator.serviceWorker.controller){status.textContent="準備中：初回保存後に再読み込みしてください";return;}
- const cacheName="amycalc:"+reg.scope+":v21";
+ const cacheName="amycalc:"+reg.scope+":v22";
  if(!(await caches.has(cacheName))){status.textContent="キャッシュ未確認：更新後に再読み込みしてください";return;}
  const cache=await caches.open(cacheName);
  const results=await Promise.all(files.map(p=>cache.match(new URL(p,reg.scope).href)));
@@ -217,7 +218,7 @@ document.getElementById("offline-export").onclick=async()=>{
  try{
  const reg=await navigator.serviceWorker?.getRegistration();
  if(!reg?.active||!navigator.serviceWorker.controller)throw Error("オフライン準備後に再読み込みしてください");
- const name="amycalc:"+reg.scope+":v21";
+ const name="amycalc:"+reg.scope+":v22";
  if(!(await caches.has(name)))throw Error("最新版のキャッシュがありません");
  const cache=await caches.open(name);
  async function asset(path){const response=await cache.match(new URL(path,reg.scope).href);if(!response?.ok)throw Error(path+" が保存されていません");return response;}
