@@ -162,6 +162,14 @@
 <label for="history-search">履歴検索（名称・測定日）</label><input id="history-search" type="search" placeholder="名称または YYYY-MM-DD">
 <ul id="history-list"></ul>
 </section>
+<section style="padding:12px" aria-label="オフライン管理">
+<h2>オフライン管理</h2>
+<p id="offline-status" role="status">確認中</p>
+<button id="offline-check" type="button">保存状態を確認</button>
+<button id="offline-persist" type="button">永続ストレージを要求</button>
+<p id="offline-persistence" role="status"></p>
+<p>端末やブラウザによるデータ消去を完全には防止できません。CSVバックアップも保管してください。</p>
+</section>
 <script src="app.js"></script>
 <script src="history.js"></script>
 
@@ -172,5 +180,33 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 
+<script>
+(()=>{
+const files=["./","./index.html","./style.css","./app.js","./history.js","./manifest.json","./icons/icon-192.png","./icons/icon-512.png"];
+const status=document.getElementById("offline-status"), persistence=document.getElementById("offline-persistence");
+async function check(){
+ try{
+ if(!("serviceWorker" in navigator)||!("caches" in window)){status.textContent="この環境ではオフラインキャッシュを確認できません";return;}
+ const reg=await navigator.serviceWorker.getRegistration();
+ if(!reg?.active||!navigator.serviceWorker.controller){status.textContent="準備中：初回保存後に再読み込みしてください";return;}
+ const cacheName="amycalc:"+reg.scope+":v17";
+ if(!(await caches.has(cacheName))){status.textContent="キャッシュ未確認：更新後に再読み込みしてください";return;}
+ const cache=await caches.open(cacheName);
+ const results=await Promise.all(files.map(p=>cache.match(new URL(p,reg.scope).href)));
+ const count=results.filter(Boolean).length;
+ status.textContent=count===files.length?"オフライン用ファイル保存済み（"+count+"/"+files.length+"）":"オフライン準備未完了（"+count+"/"+files.length+"）";
+ }catch(e){status.textContent="保存状態を確認できません";}
+}
+async function persisted(){
+ try{persistence.textContent=navigator.storage?.persisted?(await navigator.storage.persisted()?"永続ストレージ許可済み":"永続ストレージ未許可"):"永続ストレージ確認非対応";}catch(e){persistence.textContent="永続ストレージ確認失敗";}
+}
+document.getElementById("offline-check").onclick=()=>{check();persisted();};
+document.getElementById("offline-persist").onclick=async()=>{
+ try{if(!navigator.storage?.persist){persistence.textContent="この環境は永続ストレージ要求非対応";return;}await navigator.storage.persist();await persisted();}catch(e){persistence.textContent="永続ストレージ要求失敗";}
+};
+navigator.serviceWorker?.addEventListener("controllerchange",check);
+check();persisted();
+})();
+</script>
 </body>
 </html>
