@@ -155,6 +155,10 @@ function createRow(table){
 
     timeInput.type = "text";
     timeInput.placeholder = "HHMMSS";
+    timeInput.inputMode = "numeric";
+    timeInput.setAttribute("aria-label","測定時刻（HHMMSS）");
+    doseInput.inputMode = "decimal";
+    doseInput.setAttribute("aria-label","測定放射能（MBq）");
 
     doseInput.type = "number";
     doseInput.step = "any";
