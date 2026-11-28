@@ -122,18 +122,20 @@ function correctedAverage(rows, baseTime, halfLife){
         return 0;
     }
 
-    let sum = 0;
+    let mean = 0;
 
-    rows.forEach(row=>{
-        sum += decayCorrectToBase(
+    rows.forEach((row,index)=>{
+        const corrected = decayCorrectToBase(
             row.dose,
             row.time,
             baseTime,
             halfLife
         );
+        if(!Number.isFinite(corrected)) throw new Error('計算範囲を超えています');
+        mean += (corrected - mean) / (index + 1);
     });
 
-    return sum / rows.length;
+    return mean;
 }
 
 function createRow(table){
@@ -279,8 +281,9 @@ function restoreState(){
     workInput.value = state.work;
     halfInput.value = state.half;
 
-    offsetInput.value = state.offset || 0;
-    timeOffsetMs = (state.offset || 0) * 1000;
+    offsetInput.value = state.offset ?? 0;
+    const restoredOffset = parseFloat(offsetInput.value);
+    timeOffsetMs = Number.isFinite(restoredOffset) ? restoredOffset * 1000 : NaN;
 
     const fill = (table,data)=>{
         const rows = table.querySelectorAll("tr");
@@ -339,7 +342,7 @@ function calculate(){
 
         if(![calAvg,resAvg,actual].every(Number.isFinite)) throw new Error("計算範囲を超えています");
         if(actual<=0){
-            statusLabel.textContent = "残量平均が検定平均を超えています";
+            statusLabel.textContent = "残量平均が検定平均以上です";
             statusLabel.style.color = "red";
             return;
         }
