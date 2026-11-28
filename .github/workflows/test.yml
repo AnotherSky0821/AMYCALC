@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --no-package-lock @playwright/test@1.51.1
-      - run: |
+      - env:
+          HOME: /root
+        run: |
           python3 -m http.server 8765 --bind 127.0.0.1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:8765/ >/dev/null
