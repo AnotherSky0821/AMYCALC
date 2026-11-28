@@ -191,7 +191,7 @@ async function check(){
  if(!("serviceWorker" in navigator)||!("caches" in window)){status.textContent="この環境ではオフラインキャッシュを確認できません";return;}
  const reg=await navigator.serviceWorker.getRegistration();
  if(!reg?.active||!navigator.serviceWorker.controller){status.textContent="準備中：初回保存後に再読み込みしてください";return;}
- const cacheName="amycalc:"+reg.scope+":v18";
+ const cacheName="amycalc:"+reg.scope+":v19";
  if(!(await caches.has(cacheName))){status.textContent="キャッシュ未確認：更新後に再読み込みしてください";return;}
  const cache=await caches.open(cacheName);
  const results=await Promise.all(files.map(p=>cache.match(new URL(p,reg.scope).href)));
@@ -217,7 +217,7 @@ document.getElementById("offline-export").onclick=async()=>{
  try{
  const reg=await navigator.serviceWorker?.getRegistration();
  if(!reg?.active||!navigator.serviceWorker.controller)throw Error("オフライン準備後に再読み込みしてください");
- const name="amycalc:"+reg.scope+":v18";
+ const name="amycalc:"+reg.scope+":v19";
  if(!(await caches.has(name)))throw Error("最新版のキャッシュがありません");
  const cache=await caches.open(name);
  async function asset(path){const response=await cache.match(new URL(path,reg.scope).href);if(!response?.ok)throw Error(path+" が保存されていません");return response;}
