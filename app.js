@@ -132,8 +132,10 @@ function createRow(table){
     timeInput.placeholder = "HHMMSS";
 
     doseInput.type = "number";
-    doseInput.step = "0.1";
+    doseInput.step = "any";
+    doseInput.min = "0";
 
+    timeInput.addEventListener("input", ()=>{saveState();calculate();});
     timeInput.addEventListener("change", ()=>{
         timeInput.value = normalizeTime(timeInput.value);
         saveState();
@@ -173,6 +175,7 @@ function getRows(table){
         const time = inputs[0].value.trim();
         const dose = inputs[1].value.trim();
 
+        if(inputs[1].validity.badInput) throw new Error((index+1)+"行目のMBqが不正です");
         if(time === "" && dose === ""){
             return;
         }
@@ -317,34 +320,43 @@ function calculate(){
         actualLabel.textContent = formatMbq(actual);
         diffLabel.textContent = formatDiff(difference);
 
-        if(actual < target) throw new Error("実投与量が希望放射能を下回っています");
+        if(actual < target){
+            statusLabel.textContent = "実投与量が希望放射能を下回っています";
+            statusLabel.style.color = "red";
+            return;
+        }
         const reachMinutes =
             calcReachMinutes(actual,target,half);
 
         const reachTime = baseTime + reachMinutes;
-        if(!Number.isFinite(reachTime) || reachTime < 0 || reachTime >= 1440) throw new Error("日付をまたぐ計算には対応していません");
+        if(!Number.isFinite(reachTime) || reachTime < 0 || Math.round(reachTime * 60) >= 86400){
+            statusLabel.textContent = "日付をまたぐ到達時刻は未対応です";
+            statusLabel.style.color = "red";
+            return;
+        }
 
         reachLabel.textContent =
             minutesToHms(reachTime);
 
         const now = new Date(Date.now() + timeOffsetMs);
+        if(!Number.isFinite(now.getTime())) throw new Error("時刻補正が不正です");
 
         const nowMinutes =
             now.getHours()*60 +
             now.getMinutes() +
-            now.getSeconds()/60;
+            now.getSeconds()/60 + now.getMilliseconds()/60000;
 
         const remainSeconds =
-            Math.floor((reachTime - nowMinutes)*60);
+            Math.ceil((reachTime - nowMinutes)*60);
 
         countdownLabel.textContent =
             remainSeconds<=0
-                ? "開始可能"
+                ? "到達時刻経過（要確認）"
                 : Math.floor(remainSeconds/60)
                     + "分 " + (remainSeconds%60) + "秒";
 
-        statusLabel.textContent = "正常";
-        statusLabel.style.color = "green";
+        statusLabel.textContent = actual < required ? "必要放射能を下回っています" : "計算完了（開始可否は要確認）";
+        statusLabel.style.color = actual < required ? "red" : "green";
 
     }catch(ex){
         for(const label of [calAvgLabel,resAvgLabel,actualLabel,diffLabel,reachLabel,countdownLabel]) label.textContent = "--";
@@ -360,7 +372,7 @@ halfInput.addEventListener("input",()=>{saveState();calculate();});
 
 offsetInput.addEventListener("input",()=>{
     const sec = parseFloat(offsetInput.value);
-    timeOffsetMs = isNaN(sec) ? 0 : sec * 1000;
+    timeOffsetMs = Number.isFinite(sec) ? sec * 1000 : NaN;
     saveState();
     calculate();
 });
