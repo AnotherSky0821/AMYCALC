@@ -312,7 +312,7 @@ function calculate(){
         const work = parseFloat(workInput.value);
         const half = parseFloat(halfInput.value);
 
-        if(![target,work,half].every(Number.isFinite) || target<=0 || half<=0 || work<0) throw new Error("計算条件が不正です");
+        if(workInput.value.trim()==="" || ![target,work,half].every(Number.isFinite) || target<=0 || half<=0 || work<0) throw new Error("計算条件が不正です");
 
         const required =
             calcRequiredDose(target,work,half);
@@ -383,7 +383,16 @@ function calculate(){
     }
 }
 
+function resetMeasurements(){
+    if(!confirm("検定・残量の全測定データを消去しますか？ 計算条件は保持します。")) return;
+    initializeTables();
+    measurementDate.value = localDateString();
+    saveState();
+    calculate();
+}
+
 /* events */
+document.getElementById("reset-measurements").addEventListener("click",resetMeasurements);
 measurementDate.addEventListener('change',()=>{saveState();calculate();});
 targetInput.addEventListener("input",()=>{saveState();calculate();});
 workInput.addEventListener("input",()=>{saveState();calculate();});
