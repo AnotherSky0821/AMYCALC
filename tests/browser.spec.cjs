@@ -146,3 +146,23 @@ test('history CSV export import and reset',async({page})=>{
  await expect(page.locator('#history-list li')).toHaveCount(2);
 });
 
+
+test('CSV export neutralizes formula-like imported cells',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#history-name').fill('=1+1');
+ await page.locator('#history-save').click();
+ await page.evaluate(()=>{
+ const a=JSON.parse(localStorage.getItem('amy-history-v1'));
+ a[0].state.cal[0].time='=1+2';
+ a[0].state.offset='-12';
+ a[0].results.status='@SUM(1)';
+ localStorage.setItem('amy-history-v1',JSON.stringify(a));
+ });
+ const pending=page.waitForEvent('download');
+ await page.locator('#history-export').click();
+ const csv=require('node:fs').readFileSync(await (await pending).path(),'utf8');
+ expect(csv).toContain('"\'=1+1"');
+ expect(csv).toContain('"\'=1+2"');
+ expect(csv).toContain('"\'@SUM(1)"');
+ expect(csv).toContain('"-12"');
+});
