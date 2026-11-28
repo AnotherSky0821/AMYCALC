@@ -56,73 +56,25 @@ function formatDiff(value){
 }
 
 function parseTimeToMinutes(text){
-    text = text.trim().replace(":","");
-
-    if(text.length === 5){
-        text = "0" + text;
+    text = text.trim();
+    if (!/^(?:\d{5,6}|\d{1,2}:\d{2}:\d{2})$/.test(text)){
+        throw new Error("時刻はHHMMSSまたはHH:MM:SSで入力してください");
     }
-
-    if(text.length !== 6){
-        throw new Error("時刻は5桁または6桁で入力してください");
-    }
-
-    const hh = parseInt(text.substring(0,2));
-    const mm = parseInt(text.substring(2,4));
-    const ss = parseInt(text.substring(4,6));
-
-
-    if(hh < 0 || hh > 23){
-        throw new Error("時が不正です");
-    }
-
-    if(mm < 0 || mm > 59){
-        throw new Error("分が不正です");
-    }
-
-    if(ss < 0 || ss > 59){
-        throw new Error("秒が不正です");
-    }
-    return hh * 60 + mm;
+    const digits = text.replace(/:/g,"").padStart(6,"0");
+    const hh = Number(digits.slice(0,2));
+    const mm = Number(digits.slice(2,4));
+    const ss = Number(digits.slice(4,6));
+    if(hh > 23 || mm > 59 || ss > 59) throw new Error("時刻が不正です");
+    return hh * 60 + mm + ss / 60;
 }
 
 function normalizeTime(text){
-    text = text.trim().replace(":","");
-
-    if(text.length === 5){
-        text = "0" + text;
-    }
-
-    if(text.length !== 6){
-        return text;
-    }
-
-    const hh = parseInt(text.substring(0,2));
-    const mm = parseInt(text.substring(2,4));
-    const ss = parseInt(text.substring(4,6));
-
-    if(isNaN(hh) || isNaN(mm) || isNaN(ss)){
-        return text;
-    }
-
-    if(hh < 0 || hh > 23){
-        return text;
-    }
-
-    if(mm < 0 || mm > 59){
-        return text;
-    }
-
-    if(ss < 0 || ss > 59){
-        return text;
-    }
-
-    return hh.toString().padStart(2,"0")
-        + ":" + mm.toString().padStart(2,"0")
-        + ":" + ss.toString().padStart(2,"0");
+    try { return minutesToHms(parseTimeToMinutes(text)); }
+    catch { return text; }
 }
 
 function minutesToHms(totalMinutes){
-    const totalSeconds = Math.round(totalMinutes * 60);
+    const totalSeconds = ((Math.round(totalMinutes * 60) % 86400) + 86400) % 86400;
 
     const h = Math.floor(totalSeconds / 3600) % 24;
     const m = Math.floor((totalSeconds % 3600) / 60);
@@ -233,9 +185,11 @@ function getRows(table){
             throw new Error((index+1)+"行目のMBqが未入力です");
         }
 
+        const value = Number(dose);
+        if(!Number.isFinite(value) || value < 0) throw new Error((index+1)+"行目のMBqが不正です");
         rows.push({
             time: parseTimeToMinutes(time),
-            dose: parseFloat(dose)
+            dose: value
         });
     });
 
@@ -278,10 +232,12 @@ function saveState(){
         res: serializeTable(resTable)
     };
 
-    localStorage.setItem("amy-state", JSON.stringify(state));
+    try { localStorage.setItem("amy-state", JSON.stringify(state)); }
+    catch (ex) { console.warn("保存できません", ex); }
 }
 
 function restoreState(){
+    try {
     const json = localStorage.getItem("amy-state");
     if(!json) return;
 
@@ -309,9 +265,13 @@ function restoreState(){
 
     if(state.cal) fill(calTable,state.cal);
     if(state.res) fill(resTable,state.res);
+    } catch (ex) { console.warn("復元できません", ex); }
 }
 
 function calculate(){
+    for(const label of [requiredLabel,calAvgLabel,resAvgLabel,actualLabel,diffLabel,reachLabel,countdownLabel]) label.textContent = "--";
+    statusLabel.textContent = "入力待ち";
+    statusLabel.style.color = "";
 
     try{
 
@@ -319,19 +279,19 @@ function calculate(){
         const work = parseFloat(workInput.value);
         const half = parseFloat(halfInput.value);
 
-        if(isNaN(target)||isNaN(work)||isNaN(half)) return;
-        if(target<=0||half<=0) return;
+        if(![target,work,half].every(Number.isFinite) || target<=0 || half<=0 || work<0) throw new Error("計算条件が不正です");
 
         const required =
             calcRequiredDose(target,work,half);
 
+        if(!Number.isFinite(required)) throw new Error("計算範囲を超えています");
         requiredLabel.textContent =
             formatMbq(required);
 
         const calRows = getRows(calTable);
         const resRows = getRows(resTable);
 
-        if(calRows.length===0) return;
+        if(calRows.length===0 || resRows.length===0) return;
 
         validateTimeOrder(calRows,"検定放射能計");
         validateTimeOrder(resRows,"残量計");
@@ -343,6 +303,7 @@ function calculate(){
 
         const actual = calAvg - resAvg;
 
+        if(![calAvg,resAvg,actual].every(Number.isFinite)) throw new Error("計算範囲を超えています");
         if(actual<=0){
             statusLabel.textContent = "残量平均が検定平均を超えています";
             statusLabel.style.color = "red";
@@ -356,10 +317,12 @@ function calculate(){
         actualLabel.textContent = formatMbq(actual);
         diffLabel.textContent = formatDiff(difference);
 
+        if(actual < target) throw new Error("実投与量が希望放射能を下回っています");
         const reachMinutes =
             calcReachMinutes(actual,target,half);
 
         const reachTime = baseTime + reachMinutes;
+        if(!Number.isFinite(reachTime) || reachTime < 0 || reachTime >= 1440) throw new Error("日付をまたぐ計算には対応していません");
 
         reachLabel.textContent =
             minutesToHms(reachTime);
@@ -384,6 +347,7 @@ function calculate(){
         statusLabel.style.color = "green";
 
     }catch(ex){
+        for(const label of [calAvgLabel,resAvgLabel,actualLabel,diffLabel,reachLabel,countdownLabel]) label.textContent = "--";
         statusLabel.textContent = ex.message;
         statusLabel.style.color = "red";
     }
