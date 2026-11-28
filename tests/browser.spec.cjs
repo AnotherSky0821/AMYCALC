@@ -70,3 +70,14 @@ test('malformed saved JSON does not prevent initialization',async({page})=>{
  await page.reload();
  await expect(page.locator('#target')).toHaveValue('123.45');
 });
+
+test('invalid saved structure is rejected with persistent warning',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.evaluate(()=>localStorage.setItem('amy-state',JSON.stringify({target:'999',work:'0',half:'110',cal:[null],res:[]})));
+ await page.reload();
+ await expect(page.locator('#target')).toHaveValue('185');
+ await expect(page.locator('#actual')).toHaveText('--');
+ await expect(page.locator('#storage-warning')).toContainText('復元できません');
+ await page.locator('#target').fill('100');
+ await expect(page.locator('#storage-warning')).toBeEmpty();
+});
