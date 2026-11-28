@@ -4,12 +4,13 @@
  const report=message=>{el("history-status").textContent=message;};
 
  const modeKey="amy-storage-mode",mode=el("storage-mode");
- function modeStatus(){el("storage-mode-status").textContent=mode.value==="shared-file"?"ファイル共有：Excel・CSVを許可された共有フォルダに手動保存し、他端末で取り込んでください。自動同期はありません。":"端末内のみ：作業・履歴はこのブラウザに保存されます。外部への自動送信はありません。";}
+ function modeStatus(){el("history-share").disabled=mode.value!=="shared-file";el("storage-mode-status").textContent=mode.value==="shared-file"?"ファイル共有：Excel・CSVを許可された共有フォルダに手動保存し、他端末で取り込んでください。自動同期はありません。":"端末内のみ：作業・履歴はこのブラウザに保存されます。外部への自動送信はありません。";}
  try{mode.value=localStorage.getItem(modeKey)==="shared-file"?"shared-file":"local";}catch(e){mode.value="local";}
  modeStatus();
  el("history-share").onclick=async()=>{
  try{
  if(mode.value!=="shared-file")throw Error("ファイル共有モードを選択してください");
+ if(!confirm("現在の作業と全履歴を共有します。施設で許可された共有先を使用してください。続行しますか？"))return;
  const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot(),results:resultSnapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
  const file=new File([workbook([header,...entries])],"amycalc-data.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
  if(!navigator.canShare?.({files:[file]})||!navigator.share)throw Error("この環境では直接共有できません。Excel出力から共有してください");
