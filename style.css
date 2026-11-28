@@ -321,3 +321,11 @@ button{
 .difference-block{
     display:none;
 }
+@media (max-width: 900px) {
+ .main { flex-direction: column; }
+ .left-panel, .right-panel { min-width: 0; width: 100%; }
+ table { width: 100%; table-layout: fixed; }
+ .result-block { flex-wrap: wrap; gap: 8px; }
+ .result-block > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+ .field { flex-wrap: wrap; }
+}
