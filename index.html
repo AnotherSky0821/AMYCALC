@@ -10,6 +10,8 @@
 <title>AMY</title>
 
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="AMY">
 
 <meta name="theme-color" content="#1976d2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,38 +26,41 @@
 
 
 <div class="top-panel">
+    <div class="field"><label for="measurement-date">共通測定日</label><input id="measurement-date" type="date" style="width:auto"></div>
 
     <div class="field">
-        <label>希望放射能(MBq)</label>
-        <input id="target" type="number" value="185">
+        <label for="target">希望放射能(MBq)</label>
+        <input id="target" type="number" step="any" inputmode="decimal" min="0" value="185">
     </div>
 
     <div class="field">
-        <label>作業時間(分)</label>
-        <input id="work" type="number" value="15">
+        <label for="work">作業時間(分)</label>
+        <input id="work" type="number" step="any" inputmode="decimal" min="0" value="15">
     </div>
 
     <div class="field">
-        <label>半減期(分)</label>
-        <input id="half" type="number" value="109.8">
+        <label for="half">半減期(分)</label>
+        <input id="half" type="number" step="any" inputmode="decimal" min="0" value="109.8">
     </div>
 <div class="field">
-    <label>時刻補正（秒）</label>
-    <input id="offset" type="number" value="0">
+    <label for="offset">時刻補正（秒）</label>
+    <input id="offset" type="number" step="any" inputmode="decimal" value="0">
 </div>
 
 </div>
 
+<div id="storage-warning" role="alert" style="color:#b91c1c;font-weight:bold"></div>
 <div class="main">
 
     <div class="left-panel">
 
+        <div class="button-row"><button id="reset-measurements" type="button">測定データをクリア</button></div>
         <h2>検定放射能計</h2>
 
         <table id="cal-table">
             <thead>
                 <tr>
-                    <th>時刻</th>
+                    <th>個別測定日（任意）</th><th>時刻</th>
                     <th>MBq</th>
                 </tr>
             </thead>
@@ -68,7 +73,7 @@
         <table id="res-table">
             <thead>
                 <tr>
-                    <th>時刻</th>
+                    <th>個別測定日（任意）</th><th>時刻</th>
                     <th>MBq</th>
                 </tr>
             </thead>
@@ -122,7 +127,7 @@
         </div>
 
         <div class="result-block">
-            <div class="label">到達時刻</div>
+            <div class="label">希望放射能到達時刻</div>
             <div id="reach" class="largest">
                 --:--:--
             </div>
@@ -144,14 +149,96 @@
 
 </div>
 
+<section style="padding:12px" aria-label="データ管理">
+<h2>データ管理</h2>
+<label for="storage-mode">保存モード</label>
+<select id="storage-mode"><option value="local">端末内のみ</option><option value="shared-file">ファイル共有（手動）</option></select>
+<p id="storage-mode-status" role="status"></p>
+<button id="history-share" type="button">Excelファイルを共有</button>
+<p>履歴はこのブラウザ内に保存されます。Excel・CSVファイルで他端末へ移行できます。端末内データは消去される可能性があります。自動同期は未対応です。</p>
+<label for="history-name">履歴名（任意）</label><input id="history-name" maxlength="100">
+<button id="history-save" type="button">現在の作業を履歴保存</button>
+<button id="history-export" type="button">CSV出力（Excel対応）</button>
+<button id="history-xlsx" type="button">Excel出力 (.xlsx)</button>
+<label for="history-import">CSV・Excel入力</label><input id="history-import" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+<button id="history-reset" type="button">作業データをリセット</button>
+<button id="history-reset-all" type="button">端末内データを全消去</button>
+<div id="history-status" role="status"></div>
+<label for="history-search">履歴検索（名称・測定日）</label><input id="history-search" type="search" placeholder="名称または YYYY-MM-DD">
+<ul id="history-list"></ul>
+</section>
+<section style="padding:12px" aria-label="オフライン管理">
+<h2>オフライン管理</h2>
+<p id="offline-status" role="status">確認中</p>
+<button id="offline-check" type="button">保存状態を確認</button>
+<button id="offline-persist" type="button">永続ストレージを要求</button>
+<p id="offline-persistence" role="status"></p>
+<button id="offline-export" type="button">アプリ本体をHTMLで保存</button>
+<p id="offline-export-status" role="status"></p>
+<p>端末やブラウザによるデータ消去を完全には防止できません。CSVバックアップも保管してください。</p>
+</section>
 <script src="app.js"></script>
+<script src="history.js"></script>
 
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker
-        .register('./service-worker.js');
+        .register('./service-worker.js').catch(error => console.warn('オフライン準備に失敗しました', error));
 }
 </script>
 
+<script>
+(()=>{
+const files=["./","./index.html","./style.css","./app.js","./history.js","./manifest.json","./icons/icon-192.png","./icons/icon-512.png"];
+const status=document.getElementById("offline-status"), persistence=document.getElementById("offline-persistence");
+async function check(){
+ try{
+ if(!("serviceWorker" in navigator)||!("caches" in window)){status.textContent="この環境ではオフラインキャッシュを確認できません";return;}
+ const reg=await navigator.serviceWorker.getRegistration();
+ if(!reg?.active||!navigator.serviceWorker.controller){status.textContent="準備中：初回保存後に再読み込みしてください";return;}
+ const cacheName="amycalc:"+reg.scope+":v27";
+ if(!(await caches.has(cacheName))){status.textContent="キャッシュ未確認：更新後に再読み込みしてください";return;}
+ const cache=await caches.open(cacheName);
+ const results=await Promise.all(files.map(p=>cache.match(new URL(p,reg.scope).href)));
+ const count=results.filter(Boolean).length;
+ status.textContent=count===files.length?"オフライン用ファイル保存済み（"+count+"/"+files.length+"）":"オフライン準備未完了（"+count+"/"+files.length+"）";
+ }catch(e){status.textContent="保存状態を確認できません";}
+}
+async function persisted(){
+ try{persistence.textContent=navigator.storage?.persisted?(await navigator.storage.persisted()?"永続ストレージ許可済み":"永続ストレージ未許可"):"永続ストレージ確認非対応";}catch(e){persistence.textContent="永続ストレージ確認失敗";}
+}
+document.getElementById("offline-check").onclick=()=>{check();persisted();};
+document.getElementById("offline-persist").onclick=async()=>{
+ try{if(!navigator.storage?.persist){persistence.textContent="この環境は永続ストレージ要求非対応";return;}await navigator.storage.persist();await persisted();}catch(e){persistence.textContent="永続ストレージ要求失敗";}
+};
+navigator.serviceWorker?.addEventListener("controllerchange",check);
+check();persisted();
+})();
+</script>
+
+<script>
+document.getElementById("offline-export").onclick=async()=>{
+ const status=document.getElementById("offline-export-status");
+ try{
+ const reg=await navigator.serviceWorker?.getRegistration();
+ if(!reg?.active||!navigator.serviceWorker.controller)throw Error("オフライン準備後に再読み込みしてください");
+ const name="amycalc:"+reg.scope+":v27";
+ if(!(await caches.has(name)))throw Error("最新版のキャッシュがありません");
+ const cache=await caches.open(name);
+ async function asset(path){const response=await cache.match(new URL(path,reg.scope).href);if(!response?.ok)throw Error(path+" が保存されていません");return response;}
+ const [html,css,app,history,icon]=await Promise.all(["index.html","style.css","app.js","history.js","icons/icon-192.png"].map(asset));
+ const doc=new DOMParser().parseFromString(await html.text(),"text/html");
+ doc.querySelectorAll('link[rel="manifest"],link[rel="apple-touch-icon"]').forEach(x=>x.remove());
+ const style=doc.createElement("style");style.textContent=await css.text();doc.querySelector('link[rel="stylesheet"]').replaceWith(style);
+ const iconLink=doc.createElement("link");iconLink.rel="icon";const bytes=new Uint8Array(await icon.arrayBuffer());let binary="";for(const b of bytes)binary+=String.fromCharCode(b);iconLink.href="data:image/png;base64,"+btoa(binary);doc.head.append(iconLink);
+ for(const [path,response] of [["app.js",app],["history.js",history]]){
+ const script=doc.createElement("script");script.textContent=(await response.text()).replace(/<\/script/gi,"<\\/script");doc.querySelector('script[src="'+path+'"]').replaceWith(script);
+ }
+ doc.querySelectorAll("script:not([src])").forEach(x=>{if(x.textContent.includes("navigator.serviceWorker"))x.remove();});
+ const panel=doc.querySelector('section[aria-label="オフライン管理"]');panel.replaceChildren();const p=doc.createElement("p");p.textContent="単一HTML版：外部通信不要。端末内保存は実行環境に依存します。CSVでバックアップしてください。";panel.append(p);
+ const url=URL.createObjectURL(new Blob(["<!DOCTYPE html>\n"+doc.documentElement.outerHTML],{type:"text/html;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="AMYCALC_Offline.html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="アプリ本体を出力しました（測定データは含みません）";
+ }catch(e){status.textContent="出力失敗："+e.message;}
+};
+</script>
 </body>
 </html>

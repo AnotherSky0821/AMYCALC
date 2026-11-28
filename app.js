@@ -1,6 +1,11 @@
 const DEFAULT_ROWS = 5;
 
 let timeOffsetMs = 0;
+const measurementDate = document.getElementById('measurement-date');
+function localDateString(d = new Date()){
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
+measurementDate.value = localDateString();
 
 const calTable =
 document.querySelector("#cal-table tbody");
@@ -56,73 +61,34 @@ function formatDiff(value){
 }
 
 function parseTimeToMinutes(text){
-    text = text.trim().replace(":","");
-
-    if(text.length === 5){
-        text = "0" + text;
+    text = text.trim();
+    if (!/^(?:\d{5,6}|\d{1,2}:\d{2}:\d{2})$/.test(text)){
+        throw new Error("時刻はHHMMSSまたはHH:MM:SSで入力してください");
     }
+    const digits = text.replace(/:/g,"").padStart(6,"0");
+    const hh = Number(digits.slice(0,2));
+    const mm = Number(digits.slice(2,4));
+    const ss = Number(digits.slice(4,6));
+    if(hh > 23 || mm > 59 || ss > 59) throw new Error("時刻が不正です");
+    return hh * 60 + mm + ss / 60;
+}
 
-    if(text.length !== 6){
-        throw new Error("時刻は5桁または6桁で入力してください");
-    }
-
-    const hh = parseInt(text.substring(0,2));
-    const mm = parseInt(text.substring(2,4));
-    const ss = parseInt(text.substring(4,6));
-
-
-    if(hh < 0 || hh > 23){
-        throw new Error("時が不正です");
-    }
-
-    if(mm < 0 || mm > 59){
-        throw new Error("分が不正です");
-    }
-
-    if(ss < 0 || ss > 59){
-        throw new Error("秒が不正です");
-    }
-    return hh * 60 + mm;
+function datedMinutes(date,time){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("測定日を指定してください");
+    const [y,m,d] = date.split("-").map(Number);
+    const seconds = Math.round(parseTimeToMinutes(time)*60);
+    const stamp = new Date(y,m-1,d,Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60);
+    if(localDateString(stamp)!==date || stamp.getHours()!==Math.floor(seconds/3600)) throw new Error("測定日時が不正です");
+    return stamp.getTime()/60000;
 }
 
 function normalizeTime(text){
-    text = text.trim().replace(":","");
-
-    if(text.length === 5){
-        text = "0" + text;
-    }
-
-    if(text.length !== 6){
-        return text;
-    }
-
-    const hh = parseInt(text.substring(0,2));
-    const mm = parseInt(text.substring(2,4));
-    const ss = parseInt(text.substring(4,6));
-
-    if(isNaN(hh) || isNaN(mm) || isNaN(ss)){
-        return text;
-    }
-
-    if(hh < 0 || hh > 23){
-        return text;
-    }
-
-    if(mm < 0 || mm > 59){
-        return text;
-    }
-
-    if(ss < 0 || ss > 59){
-        return text;
-    }
-
-    return hh.toString().padStart(2,"0")
-        + ":" + mm.toString().padStart(2,"0")
-        + ":" + ss.toString().padStart(2,"0");
+    try { return minutesToHms(parseTimeToMinutes(text)); }
+    catch { return text; }
 }
 
 function minutesToHms(totalMinutes){
-    const totalSeconds = Math.round(totalMinutes * 60);
+    const totalSeconds = ((Math.round(totalMinutes * 60) % 86400) + 86400) % 86400;
 
     const h = Math.floor(totalSeconds / 3600) % 24;
     const m = Math.floor((totalSeconds % 3600) / 60);
@@ -136,15 +102,19 @@ function minutesToHms(totalMinutes){
 function decayCorrectToBase(measuredMbq, measuredTime, baseTime, halfLife){
     const dt = measuredTime - baseTime;
 
-    return measuredMbq * Math.pow(2, dt / halfLife);
+    if(measuredMbq === 0) return 0;
+    const factor = Math.pow(2, dt / halfLife);
+    return Number.isFinite(factor) && factor > 0 ? measuredMbq * factor : Math.exp(Math.log(measuredMbq) + Math.LN2 * (dt / halfLife));
 }
 
 function calcRequiredDose(targetMbq, workMinutes, halfLife){
-    return targetMbq * Math.pow(2, workMinutes / halfLife);
+    const factor = Math.pow(2, workMinutes / halfLife);
+    return Number.isFinite(factor) ? targetMbq * factor : Math.exp(Math.log(targetMbq) + Math.LN2 * (workMinutes / halfLife));
 }
 
 function calcReachMinutes(actualDose, targetDose, halfLife){
-    return halfLife * Math.log2(actualDose / targetDose);
+    const ratio = actualDose / targetDose;
+    return halfLife * (Number.isFinite(ratio) && ratio > 0 ? Math.log2(ratio) : Math.log2(actualDose) - Math.log2(targetDose));
 }
 
 function correctedAverage(rows, baseTime, halfLife){
@@ -152,24 +122,31 @@ function correctedAverage(rows, baseTime, halfLife){
         return 0;
     }
 
-    let sum = 0;
+    let mean = 0;
 
-    rows.forEach(row=>{
-        sum += decayCorrectToBase(
+    rows.forEach((row,index)=>{
+        const corrected = decayCorrectToBase(
             row.dose,
             row.time,
             baseTime,
             halfLife
         );
+        if(!Number.isFinite(corrected)) throw new Error('計算範囲を超えています');
+        mean += (corrected - mean) / (index + 1);
     });
 
-    return sum / rows.length;
+    return mean;
 }
 
 function createRow(table){
 
     const tr = document.createElement("tr");
 
+    const tdDate = document.createElement("td");
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.setAttribute("aria-label","個別測定日（空欄は共通日）");
+    dateInput.addEventListener("change",()=>{saveState();calculate();});
     const tdTime = document.createElement("td");
     const tdDose = document.createElement("td");
 
@@ -178,10 +155,16 @@ function createRow(table){
 
     timeInput.type = "text";
     timeInput.placeholder = "HHMMSS";
+    timeInput.inputMode = "numeric";
+    timeInput.setAttribute("aria-label","測定時刻（HHMMSS）");
+    doseInput.inputMode = "decimal";
+    doseInput.setAttribute("aria-label","測定放射能（MBq）");
 
     doseInput.type = "number";
-    doseInput.step = "0.1";
+    doseInput.step = "any";
+    doseInput.min = "0";
 
+    timeInput.addEventListener("input", ()=>{saveState();calculate();});
     timeInput.addEventListener("change", ()=>{
         timeInput.value = normalizeTime(timeInput.value);
         saveState();
@@ -193,6 +176,8 @@ function createRow(table){
         calculate();
     });
 
+    tdDate.appendChild(dateInput);
+    tr.appendChild(tdDate);
     tdTime.appendChild(timeInput);
     tdDose.appendChild(doseInput);
 
@@ -218,9 +203,10 @@ function getRows(table){
     table.querySelectorAll("tr").forEach((tr,index)=>{
         const inputs = tr.querySelectorAll("input");
 
-        const time = inputs[0].value.trim();
-        const dose = inputs[1].value.trim();
+        const time = inputs[1].value.trim();
+        const dose = inputs[2].value.trim();
 
+        if(inputs[2].validity.badInput) throw new Error((index+1)+"行目のMBqが不正です");
         if(time === "" && dose === ""){
             return;
         }
@@ -233,9 +219,11 @@ function getRows(table){
             throw new Error((index+1)+"行目のMBqが未入力です");
         }
 
+        const value = Number(dose);
+        if(!Number.isFinite(value) || value < 0) throw new Error((index+1)+"行目のMBqが不正です");
         rows.push({
-            time: parseTimeToMinutes(time),
-            dose: parseFloat(dose)
+            time: datedMinutes(inputs[0].value || measurementDate.value,time),
+            dose: value
         });
     });
 
@@ -260,16 +248,23 @@ function serializeTable(table){
         const inputs = tr.querySelectorAll("input");
 
         rows.push({
-            time: inputs[0].value,
-            dose: inputs[1].value
+            date: inputs[0].value,
+            time: inputs[1].value,
+            dose: inputs[2].value
         });
     });
 
     return rows;
 }
 
+let lastStoredState = null;
+function storageWarning(message){
+    document.getElementById("storage-warning").textContent = message;
+}
+
 function saveState(){
     const state = {
+        date: measurementDate.value,
         target: targetInput.value,
         work: workInput.value,
         half: halfInput.value,
@@ -278,21 +273,54 @@ function saveState(){
         res: serializeTable(resTable)
     };
 
-    localStorage.setItem("amy-state", JSON.stringify(state));
+    try {
+        if(localStorage.getItem("amy-state") !== lastStoredState){
+            storageWarning("別のタブで保存データが変更されました。このタブの保存を停止しました。入力内容を確認してから再読み込みしてください。");
+            return;
+        }
+        const json = JSON.stringify(state);
+        localStorage.setItem("amy-state", json);
+        lastStoredState = json;
+        storageWarning("");
+    }
+    catch (ex) { console.warn("保存できません", ex); storageWarning("保存に失敗しました。再読み込みすると入力が失われる可能性があります。"); }
 }
 
 function restoreState(){
+    try {
     const json = localStorage.getItem("amy-state");
-    if(!json) return;
+    lastStoredState = json;
+    if(!json){
+        measurementDate.value = localDateString();
+        targetInput.value = "185";
+        workInput.value = "15";
+        halfInput.value = "109.8";
+        offsetInput.value = "0";
+        timeOffsetMs = 0;
+        return;
+    }
 
     const state = JSON.parse(json);
 
+    if(!state || typeof state !== 'object' || Array.isArray(state)) throw new Error("保存データの形式が不正です");
+    const scalar = value => typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+    const validRows = rows => Array.isArray(rows) && rows.length <= DEFAULT_ROWS && rows.every(row =>
+        row && typeof row === 'object' && !Array.isArray(row) &&
+        typeof row.time === 'string' && scalar(row.dose) &&
+        (row.date === undefined || typeof row.date === 'string'));
+    if(![state.target,state.work,state.half,state.offset ?? 0].every(scalar) ||
+       !validRows(state.cal) || !validRows(state.res) ||
+       (state.date !== undefined && typeof state.date !== 'string')){
+        throw new Error("保存データの構造が不正です");
+    }
+    measurementDate.value = typeof state.date === 'string' ? state.date : '';
     targetInput.value = state.target;
     workInput.value = state.work;
     halfInput.value = state.half;
 
-    offsetInput.value = state.offset || 0;
-    timeOffsetMs = (state.offset || 0) * 1000;
+    offsetInput.value = state.offset ?? 0;
+    const restoredOffset = parseFloat(offsetInput.value);
+    timeOffsetMs = Number.isFinite(restoredOffset) ? restoredOffset * 1000 : NaN;
 
     const fill = (table,data)=>{
         const rows = table.querySelectorAll("tr");
@@ -302,16 +330,21 @@ function restoreState(){
 
             const inputs = tr.querySelectorAll("input");
 
-            inputs[0].value = data[index].time;
-            inputs[1].value = data[index].dose;
+            inputs[0].value = data[index].date || "";
+            inputs[1].value = data[index].time;
+            inputs[2].value = data[index].dose;
         });
     };
 
     if(state.cal) fill(calTable,state.cal);
     if(state.res) fill(resTable,state.res);
+    } catch (ex) { console.warn("復元できません", ex); initializeTables(); storageWarning("保存データを復元できませんでした。測定値と計算条件を確認してください。"); }
 }
 
 function calculate(){
+    for(const label of [requiredLabel,calAvgLabel,resAvgLabel,actualLabel,diffLabel,reachLabel,countdownLabel]) label.textContent = "--";
+    statusLabel.textContent = "入力待ち";
+    statusLabel.style.color = "";
 
     try{
 
@@ -319,23 +352,24 @@ function calculate(){
         const work = parseFloat(workInput.value);
         const half = parseFloat(halfInput.value);
 
-        if(isNaN(target)||isNaN(work)||isNaN(half)) return;
-        if(target<=0||half<=0) return;
+        if(workInput.value.trim()==="" || ![target,work,half].every(Number.isFinite) || target<=0 || half<=0 || work<0) throw new Error("計算条件が不正です");
 
         const required =
             calcRequiredDose(target,work,half);
 
+        if(!Number.isFinite(required)) throw new Error("計算範囲を超えています");
         requiredLabel.textContent =
             formatMbq(required);
 
         const calRows = getRows(calTable);
         const resRows = getRows(resTable);
 
-        if(calRows.length===0) return;
+        if(calRows.length===0 || resRows.length===0) return;
 
         validateTimeOrder(calRows,"検定放射能計");
         validateTimeOrder(resRows,"残量計");
 
+        if(resRows[0].time < calRows[calRows.length-1].time) throw new Error('残量測定が検定測定より前です。日付と時刻を確認してください');
         const baseTime = calRows[0].time;
 
         const calAvg = correctedAverage(calRows,baseTime,half);
@@ -343,8 +377,9 @@ function calculate(){
 
         const actual = calAvg - resAvg;
 
+        if(![calAvg,resAvg,actual].every(Number.isFinite)) throw new Error("計算範囲を超えています");
         if(actual<=0){
-            statusLabel.textContent = "残量平均が検定平均を超えています";
+            statusLabel.textContent = "残量平均が検定平均以上です";
             statusLabel.style.color = "red";
             return;
         }
@@ -356,47 +391,72 @@ function calculate(){
         actualLabel.textContent = formatMbq(actual);
         diffLabel.textContent = formatDiff(difference);
 
+        if(actual < target){
+            statusLabel.textContent = "実投与量が希望放射能を下回っています";
+            statusLabel.style.color = "red";
+            return;
+        }
         const reachMinutes =
             calcReachMinutes(actual,target,half);
 
         const reachTime = baseTime + reachMinutes;
-
-        reachLabel.textContent =
-            minutesToHms(reachTime);
-
+        if(!Number.isFinite(reachTime)) throw new Error("計算範囲を超えています");
+        const reachDate = new Date(reachTime * 60000);
         const now = new Date(Date.now() + timeOffsetMs);
-
-        const nowMinutes =
-            now.getHours()*60 +
-            now.getMinutes() +
-            now.getSeconds()/60;
-
-        const remainSeconds =
-            Math.floor((reachTime - nowMinutes)*60);
+        if(!Number.isFinite(reachDate.getTime()) || !Number.isFinite(now.getTime())) throw new Error("測定日または時刻補正が不正です");
+        reachLabel.textContent = localDateString(reachDate) + " " + reachDate.toLocaleTimeString("ja-JP",{hour12:false});
+        const remainSeconds = Math.ceil((reachDate.getTime() - now.getTime())/1000);
 
         countdownLabel.textContent =
             remainSeconds<=0
-                ? "開始可能"
+                ? "到達時刻経過（要確認）"
                 : Math.floor(remainSeconds/60)
                     + "分 " + (remainSeconds%60) + "秒";
 
-        statusLabel.textContent = "正常";
-        statusLabel.style.color = "green";
+        statusLabel.textContent = actual < required ? "必要放射能を下回っています" : "計算完了（開始可否は要確認）";
+        statusLabel.style.color = actual < required ? "red" : "green";
 
     }catch(ex){
+        for(const label of [calAvgLabel,resAvgLabel,actualLabel,diffLabel,reachLabel,countdownLabel]) label.textContent = "--";
         statusLabel.textContent = ex.message;
         statusLabel.style.color = "red";
     }
 }
 
+function resetMeasurements(){
+    if(!confirm("検定・残量の全測定データを消去しますか？ 計算条件は保持します。")) return;
+    initializeTables();
+    measurementDate.value = localDateString();
+    previousMeasurementDate = measurementDate.value;
+    saveState();
+    calculate();
+}
+
 /* events */
+document.getElementById("reset-measurements").addEventListener("click",resetMeasurements);
+let previousMeasurementDate = measurementDate.value;
+measurementDate.addEventListener('change',()=>{
+    const hasInheritedRows = [calTable,resTable].some(table =>
+        Array.from(table.querySelectorAll("tr")).some(tr=>{
+            const inputs=tr.querySelectorAll("input");
+            return !inputs[0].value && (inputs[1].value || inputs[2].value);
+        }));
+    if(hasInheritedRows && !confirm("共通測定日を変更すると、個別測定日が空欄の測定データの日付も変更されます。続行しますか？")){
+        measurementDate.value=previousMeasurementDate;
+        calculate();
+        return;
+    }
+    previousMeasurementDate=measurementDate.value;
+    saveState();
+    calculate();
+});
 targetInput.addEventListener("input",()=>{saveState();calculate();});
 workInput.addEventListener("input",()=>{saveState();calculate();});
 halfInput.addEventListener("input",()=>{saveState();calculate();});
 
 offsetInput.addEventListener("input",()=>{
     const sec = parseFloat(offsetInput.value);
-    timeOffsetMs = isNaN(sec) ? 0 : sec * 1000;
+    timeOffsetMs = Number.isFinite(sec) ? sec * 1000 : NaN;
     saveState();
     calculate();
 });
@@ -404,6 +464,7 @@ offsetInput.addEventListener("input",()=>{
 /* init */
 initializeTables();
 restoreState();
+previousMeasurementDate = measurementDate.value;
 calculate();
 
 setInterval(calculate,1000);

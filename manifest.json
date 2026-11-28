@@ -6,7 +6,7 @@
     "display": "standalone",
     "background_color": "#f4f6f8",
     "theme_color": "#1976d2",
-    "orientation": "landscape",
+    "orientation": "any",
     "icons": [
         {
             "src": "icons/icon-192.png",
@@ -18,5 +18,7 @@
             "sizes": "512x512",
             "type": "image/png"
         }
-    ]
+    ],
+    "id": "./index.html",
+    "scope": "./"
 }
