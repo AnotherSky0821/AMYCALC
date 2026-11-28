@@ -73,6 +73,15 @@ function parseTimeToMinutes(text){
     return hh * 60 + mm + ss / 60;
 }
 
+function datedMinutes(date,time){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("測定日を指定してください");
+    const [y,m,d] = date.split("-").map(Number);
+    const seconds = Math.round(parseTimeToMinutes(time)*60);
+    const stamp = new Date(y,m-1,d,Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60);
+    if(localDateString(stamp)!==date || stamp.getHours()!==Math.floor(seconds/3600)) throw new Error("測定日時が不正です");
+    return stamp.getTime()/60000;
+}
+
 function normalizeTime(text){
     try { return minutesToHms(parseTimeToMinutes(text)); }
     catch { return text; }
@@ -131,6 +140,11 @@ function createRow(table){
 
     const tr = document.createElement("tr");
 
+    const tdDate = document.createElement("td");
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.setAttribute("aria-label","個別測定日（空欄は共通日）");
+    dateInput.addEventListener("change",()=>{saveState();calculate();});
     const tdTime = document.createElement("td");
     const tdDose = document.createElement("td");
 
@@ -156,6 +170,8 @@ function createRow(table){
         calculate();
     });
 
+    tdDate.appendChild(dateInput);
+    tr.appendChild(tdDate);
     tdTime.appendChild(timeInput);
     tdDose.appendChild(doseInput);
 
@@ -181,10 +197,10 @@ function getRows(table){
     table.querySelectorAll("tr").forEach((tr,index)=>{
         const inputs = tr.querySelectorAll("input");
 
-        const time = inputs[0].value.trim();
-        const dose = inputs[1].value.trim();
+        const time = inputs[1].value.trim();
+        const dose = inputs[2].value.trim();
 
-        if(inputs[1].validity.badInput) throw new Error((index+1)+"行目のMBqが不正です");
+        if(inputs[2].validity.badInput) throw new Error((index+1)+"行目のMBqが不正です");
         if(time === "" && dose === ""){
             return;
         }
@@ -200,7 +216,7 @@ function getRows(table){
         const value = Number(dose);
         if(!Number.isFinite(value) || value < 0) throw new Error((index+1)+"行目のMBqが不正です");
         rows.push({
-            time: parseTimeToMinutes(time),
+            time: datedMinutes(inputs[0].value || measurementDate.value,time),
             dose: value
         });
     });
@@ -226,8 +242,9 @@ function serializeTable(table){
         const inputs = tr.querySelectorAll("input");
 
         rows.push({
-            time: inputs[0].value,
-            dose: inputs[1].value
+            date: inputs[0].value,
+            time: inputs[1].value,
+            dose: inputs[2].value
         });
     });
 
@@ -273,8 +290,9 @@ function restoreState(){
 
             const inputs = tr.querySelectorAll("input");
 
-            inputs[0].value = data[index].time;
-            inputs[1].value = data[index].dose;
+            inputs[0].value = data[index].date || "";
+            inputs[1].value = data[index].time;
+            inputs[2].value = data[index].dose;
         });
     };
 
@@ -311,7 +329,7 @@ function calculate(){
         validateTimeOrder(calRows,"検定放射能計");
         validateTimeOrder(resRows,"残量計");
 
-        if(!measurementDate.value) throw new Error('測定日を指定してください');
+        if(resRows[0].time < calRows[calRows.length-1].time) throw new Error('残量測定が検定測定より前です。日付と時刻を確認してください');
         const baseTime = calRows[0].time;
 
         const calAvg = correctedAverage(calRows,baseTime,half);
@@ -343,9 +361,7 @@ function calculate(){
 
         const reachTime = baseTime + reachMinutes;
         if(!Number.isFinite(reachTime)) throw new Error("計算範囲を超えています");
-        const [year,month,day] = measurementDate.value.split("-").map(Number);
-        const midnight = new Date(year,month-1,day);
-        const reachDate = new Date(midnight.getTime() + reachTime * 60000);
+        const reachDate = new Date(reachTime * 60000);
         const now = new Date(Date.now() + timeOffsetMs);
         if(!Number.isFinite(reachDate.getTime()) || !Number.isFinite(now.getTime())) throw new Error("測定日または時刻補正が不正です");
         reachLabel.textContent = localDateString(reachDate) + " " + reachDate.toLocaleTimeString("ja-JP",{hour12:false});
