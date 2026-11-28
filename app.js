@@ -1,6 +1,11 @@
 const DEFAULT_ROWS = 5;
 
 let timeOffsetMs = 0;
+const measurementDate = document.getElementById('measurement-date');
+function localDateString(d = new Date()){
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
+measurementDate.value = localDateString();
 
 const calTable =
 document.querySelector("#cal-table tbody");
@@ -227,6 +232,7 @@ function serializeTable(table){
 
 function saveState(){
     const state = {
+        date: measurementDate.value,
         target: targetInput.value,
         work: workInput.value,
         half: halfInput.value,
@@ -246,6 +252,8 @@ function restoreState(){
 
     const state = JSON.parse(json);
 
+    if(!state || typeof state !== 'object') return;
+    measurementDate.value = typeof state.date === 'string' ? state.date : '';
     targetInput.value = state.target;
     workInput.value = state.work;
     halfInput.value = state.half;
@@ -299,6 +307,7 @@ function calculate(){
         validateTimeOrder(calRows,"検定放射能計");
         validateTimeOrder(resRows,"残量計");
 
+        if(!measurementDate.value) throw new Error('測定日を指定してください');
         const baseTime = calRows[0].time;
 
         const calAvg = correctedAverage(calRows,baseTime,half);
@@ -329,25 +338,14 @@ function calculate(){
             calcReachMinutes(actual,target,half);
 
         const reachTime = baseTime + reachMinutes;
-        if(!Number.isFinite(reachTime) || reachTime < 0 || Math.round(reachTime * 60) >= 86400){
-            statusLabel.textContent = "日付をまたぐ到達時刻は未対応です";
-            statusLabel.style.color = "red";
-            return;
-        }
-
-        reachLabel.textContent =
-            minutesToHms(reachTime);
-
+        if(!Number.isFinite(reachTime)) throw new Error("計算範囲を超えています");
+        const [year,month,day] = measurementDate.value.split("-").map(Number);
+        const midnight = new Date(year,month-1,day);
+        const reachDate = new Date(midnight.getTime() + reachTime * 60000);
         const now = new Date(Date.now() + timeOffsetMs);
-        if(!Number.isFinite(now.getTime())) throw new Error("時刻補正が不正です");
-
-        const nowMinutes =
-            now.getHours()*60 +
-            now.getMinutes() +
-            now.getSeconds()/60 + now.getMilliseconds()/60000;
-
-        const remainSeconds =
-            Math.ceil((reachTime - nowMinutes)*60);
+        if(!Number.isFinite(reachDate.getTime()) || !Number.isFinite(now.getTime())) throw new Error("測定日または時刻補正が不正です");
+        reachLabel.textContent = localDateString(reachDate) + " " + reachDate.toLocaleTimeString("ja-JP",{hour12:false});
+        const remainSeconds = Math.ceil((reachDate.getTime() - now.getTime())/1000);
 
         countdownLabel.textContent =
             remainSeconds<=0
@@ -366,6 +364,7 @@ function calculate(){
 }
 
 /* events */
+measurementDate.addEventListener('change',()=>{saveState();calculate();});
 targetInput.addEventListener("input",()=>{saveState();calculate();});
 workInput.addEventListener("input",()=>{saveState();calculate();});
 halfInput.addEventListener("input",()=>{saveState();calculate();});
