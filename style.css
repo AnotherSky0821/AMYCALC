@@ -333,7 +333,7 @@ button{
 /* 個別測定日と狭い画面への対応 */
 .left-panel,.right-panel { min-width:0; }
 .left-panel table { width:100%; table-layout:fixed; }
-.left-panel th:first-child { width:44%; }
+.left-panel th:first-child { width:50%; }
 .left-panel td input { min-width:0; max-width:100%; padding:6px 2px; }
 .left-panel td input[type=date] { font-size:clamp(12px,1.5vw,16px); }
 .result-block > div:last-child { min-width:0; overflow-wrap:anywhere; }
@@ -360,3 +360,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
  section[aria-label] input,section[aria-label] select{width:100%;}
  .button-row{flex-wrap:wrap;}
 }
+
+.left-panel td[hidden]{display:none;}
