@@ -1,0 +1,26 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(require('node:path').join(__dirname,'../app.js'),'utf8');
+const element = () => ({value:'',style:{},addEventListener(){},querySelectorAll(){return []},appendChild(){}});
+const context = vm.createContext({document:{getElementById:element,querySelector:element,createElement:element},localStorage:{getItem(){return null}},setInterval(){},console});
+vm.runInContext(source,context);
+const call = (name,...args) => context[name](...args);
+test('time formats preserve seconds',()=>{
+ assert.equal(call('parseTimeToMinutes','090030'),540.5);
+ assert.equal(call('parseTimeToMinutes','9:00:30'),540.5);
+ assert.equal(call('normalizeTime','90030'),'09:00:30');
+});
+test('invalid times rejected',()=>{
+ for(const value of ['240000','096000','090060','0x0000','09:0:00','']) assert.throws(()=>call('parseTimeToMinutes',value));
+});
+test('half-life identities',()=>{
+ assert.equal(call('decayCorrectToBase',100,110,0,110),200);
+ assert.equal(call('calcRequiredDose',100,110,110),200);
+ assert.equal(call('calcReachMinutes',200,100,110),110);
+});
+test('corrected mean uses common reference',()=>{
+ assert.equal(call('correctedAverage',[{dose:200,time:0},{dose:100,time:110}],0,110),200);
+});
+test('clock wraps at midnight',()=>assert.equal(call('minutesToHms',1440),'00:00:00'));
