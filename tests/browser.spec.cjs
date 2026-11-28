@@ -211,3 +211,15 @@ test('native Excel backup round trip preserves current work',async({page})=>{
  await page.locator('#history-list li').last().getByRole('button',{name:'復元'}).click();
  await expect(page.locator('#target')).toHaveValue('123.45');
 });
+
+test('storage preference persists and full reset restores local mode',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await expect(page.locator('#storage-mode')).toHaveValue('local');
+ await page.locator('#storage-mode').selectOption('shared-file');
+ await expect(page.locator('#storage-mode-status')).toContainText('自動同期はありません');
+ await page.reload();
+ await expect(page.locator('#storage-mode')).toHaveValue('shared-file');
+ page.once('dialog',d=>d.accept());
+ await page.locator('#history-reset-all').click();
+ await expect(page.locator('#storage-mode')).toHaveValue('local');
+});
