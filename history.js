@@ -22,19 +22,23 @@
  if(!confirm("この履歴を削除しますか？"))return;
  const current=read();if(JSON.stringify(current[i])!==JSON.stringify(entry))throw Error("履歴が変更されました。再読み込みしてください");
  current.splice(i,1);write(current);render();
- });li.append(restore,remove);list.append(li);
+ });li.append(restore,remove);if(entry.results){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="保存時の計算結果";details.append(summary);for(const [id,label] of resultFields){const p=document.createElement("div");p.textContent=label+": "+String(entry.results[id]??"--");details.append(p);}li.append(details);}list.append(li);
  });}
+ const resultFields=[["required","必要放射能"],["cal-avg","検定平均"],["res-avg","残量平均"],["actual","実投与量"],["difference","差分"],["reach","希望放射能到達時刻"],["countdown","保存時残り時間"],["status","保存時状態"]];
+ function resultSnapshot(){calculate();return Object.fromEntries(resultFields.map(([id])=>[id,el(id).textContent.trim()]));}
  function snapshot(){return {date:measurementDate.value,target:targetInput.value,work:workInput.value,half:halfInput.value,offset:offsetInput.value,cal:serializeTable(calTable),res:serializeTable(resTable)};}
  el("history-save").onclick=()=>run(()=>{
  const state=snapshot();
  if(!valid(state))throw Error("測定データの形式が不正です");
- const a=read();a.unshift({name:el("history-name").value.trim()||"測定データ",savedAt:new Date().toISOString(),state});write(a);render();report("履歴を保存しました");
+ const a=read();a.unshift({name:el("history-name").value.trim()||"測定データ",savedAt:new Date().toISOString(),state,results:resultSnapshot()});write(a);render();report("履歴を保存しました");
  });
  const header=["種別","履歴名","保存日時","共通測定日","希望放射能(MBq)","作業時間(分)","半減期(分)","時刻補正(秒)"];
  for(const group of ["検定","残量"])for(let i=1;i<=5;i++)for(const field of ["日付","時刻","MBq"])header.push(group+i+field);
+ const oldHeader=header.slice();
+ header.push(...resultFields.map(([,label])=>label));
  const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  const safeName=v=>/^[\s]*[=+\-@']/.test(v)?"'"+v:v;
- function encode(entry,type){const s=entry.state;const a=[type,safeName(entry.name),entry.savedAt,s.date,s.target,s.work,s.half,s.offset??0];for(const group of [s.cal,s.res])for(let i=0;i<5;i++){const row=group[i]||{};a.push(row.date,row.time,row.dose);}return a;}
+ function encode(entry,type){const s=entry.state;const a=[type,safeName(entry.name),entry.savedAt,s.date,s.target,s.work,s.half,s.offset??0];for(const group of [s.cal,s.res])for(let i=0;i<5;i++){const row=group[i]||{};a.push(row.date,row.time,row.dose);}a.push(...resultFields.map(([id])=>entry.results?.[id]??""));return a;}
  function parseCsv(text){
  const out=[];let row=[],field="",quoted=false,closed=false;
  for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}else field+=c;continue;}
@@ -44,14 +48,14 @@
  }if(quoted)throw Error("CSVの引用符が閉じていません");if(row.length||field||closed){row.push(field);out.push(row);}return out;
  }
  el("history-export").onclick=()=>run(()=>{
- const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
+ const entries=[encode({name:"作業中",savedAt:new Date().toISOString(),state:snapshot(),results:resultSnapshot()},"作業"),...read().map(x=>encode(x,"履歴"))];
  const csv="\uFEFF"+[header,...entries].map(row=>row.map(quote).join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="amycalc-data.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);report("CSVを出力しました");
  });
  el("history-import").onchange=async e=>{
  try{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024)throw Error("ファイルが大きすぎます");
- const data=parseCsv((await file.text()).replace(/^\uFEFF/,""));if(JSON.stringify(data.shift())!==JSON.stringify(header))throw Error("AMYCALCのCSV形式ではありません");
- const entries=data.map(a=>{if(a.length!==header.length||!["作業","履歴"].includes(a[0]))throw Error("CSVの列が不正です");const state={date:a[3],target:a[4],work:a[5],half:a[6],offset:a[7],cal:[],res:[]};let j=8;for(const group of [state.cal,state.res])for(let i=0;i<5;i++)group.push({date:a[j++],time:a[j++],dose:a[j++]});const entry={name:a[1].replace(/^'(?=[\s]*[=+\-@'])/,""),savedAt:a[2],state};if(!validEntry(entry))throw Error("CSVの値が不正です");return entry;});
+ const data=parseCsv((await file.text()).replace(/^\uFEFF/,""));const incoming=data.shift();const legacy=JSON.stringify(incoming)===JSON.stringify(oldHeader);if(!legacy&&JSON.stringify(incoming)!==JSON.stringify(header))throw Error("AMYCALCのCSV形式ではありません");
+ const entries=data.map(a=>{if(a.length!==(legacy?oldHeader.length:header.length)||!["作業","履歴"].includes(a[0]))throw Error("CSVの列が不正です");const state={date:a[3],target:a[4],work:a[5],half:a[6],offset:a[7],cal:[],res:[]};let j=8;for(const group of [state.cal,state.res])for(let i=0;i<5;i++)group.push({date:a[j++],time:a[j++],dose:a[j++]});const entry={name:a[1].replace(/^'(?=[\s]*[=+\-@'])/,""),savedAt:a[2],state};if(!legacy&&a.slice(j).some(Boolean))entry.results=Object.fromEntries(resultFields.map(([id],i)=>[id,a[j+i]]));if(!validEntry(entry))throw Error("CSVの値が不正です");return entry;});
  if(!confirm("CSVの作業・履歴データを履歴に追加しますか？ 現在の作業は保持します。"))return;
  const a=read(),seen=new Set(a.map(x=>JSON.stringify(x)));for(const x of entries){const k=JSON.stringify(x);if(!seen.has(k)){a.push(x);seen.add(k);}}write(a);render();report("CSVを取り込みました。履歴から復元できます");
  }catch(err){report("取り込み失敗: "+err.message);}finally{e.target.value="";}
