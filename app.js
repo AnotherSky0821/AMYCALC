@@ -257,6 +257,10 @@ function serializeTable(table){
     return rows;
 }
 
+function storageWarning(message){
+    document.getElementById("storage-warning").textContent = message;
+}
+
 function saveState(){
     const state = {
         date: measurementDate.value,
@@ -268,8 +272,8 @@ function saveState(){
         res: serializeTable(resTable)
     };
 
-    try { localStorage.setItem("amy-state", JSON.stringify(state)); }
-    catch (ex) { console.warn("保存できません", ex); }
+    try { localStorage.setItem("amy-state", JSON.stringify(state)); storageWarning(""); }
+    catch (ex) { console.warn("保存できません", ex); storageWarning("保存に失敗しました。再読み込みすると入力が失われる可能性があります。"); }
 }
 
 function restoreState(){
@@ -315,7 +319,7 @@ function restoreState(){
 
     if(state.cal) fill(calTable,state.cal);
     if(state.res) fill(resTable,state.res);
-    } catch (ex) { console.warn("復元できません", ex); initializeTables(); }
+    } catch (ex) { console.warn("復元できません", ex); initializeTables(); storageWarning("保存データを復元できませんでした。測定値と計算条件を確認してください。"); }
 }
 
 function calculate(){
