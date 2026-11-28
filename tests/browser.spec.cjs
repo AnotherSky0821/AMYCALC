@@ -35,3 +35,38 @@ test('mobile viewport does not overflow',async({page})=>{
  await page.goto('http://127.0.0.1:8765/');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('fractional readings and conditions survive reload',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.locator('#measurement-date').fill('2026-11-28');
+ await page.locator('#target').fill('100.25');
+ await page.locator('#work').fill('0');
+ await page.locator('#half').fill('109.8');
+ const cal=page.locator('#cal-table tbody tr').first().locator('input');
+ const res=page.locator('#res-table tbody tr').first().locator('input');
+ await cal.nth(1).fill('090000');
+ await cal.nth(2).fill('200.75');
+ await res.nth(1).fill('090100');
+ await res.nth(2).fill('0');
+ await expect(page.locator('#actual')).toHaveText('200.75 MBq');
+ await expect(page.locator('#required')).toHaveText('100.25 MBq');
+ await page.reload();
+ await expect(page.locator('#half')).toHaveValue('109.8');
+ await expect(page.locator('#actual')).toHaveText('200.75 MBq');
+ await page.locator('#offset').fill('');
+ await expect(page.locator('#status')).toContainText('時刻補正');
+ await page.reload();
+ await expect(page.locator('#status')).toContainText('時刻補正');
+});
+test('malformed saved JSON does not prevent initialization',async({page})=>{
+ await page.goto('http://127.0.0.1:8765/');
+ await page.evaluate(()=>localStorage.setItem('amy-state','{broken'));
+ await page.reload();
+ await expect(page.locator('#cal-table tbody tr')).toHaveCount(5);
+ await expect(page.locator('#res-table tbody tr')).toHaveCount(5);
+ await expect(page.locator('#actual')).toHaveText('--');
+ await page.locator('#target').fill('123.45');
+ await expect(page.locator('#required')).not.toHaveText('--');
+ await page.reload();
+ await expect(page.locator('#target')).toHaveValue('123.45');
+});
